@@ -1,3 +1,4 @@
+import { DESSERT, DESSERT_REACH, DESSERT_STAND, SPOONFULS } from '../shared/dessert.js';
 import { CAKE, BENCH, MEMORY_POINTS, ROLES, SPAWNS, distance, partnerOf } from '../shared/types.js';
 import type { Action, ActionResult, GardenMode, Role, Vec3, WorldState } from '../shared/types.js';
 import { BALLOON_COUNT, TREATS } from '../shared/treats.js';
@@ -15,7 +16,7 @@ function freshWorld(now: number): WorldState {
       Kunjii: { role: 'Kunjii', position: [...SPAWNS.Kunjii], rotation: Math.PI, animation: 'idle', online: false, memories: [] },
     },
     ceremony: { phase: 'waiting', ready: [], startAt: null, litAt: null },
-    interaction: null, invitation: null, fed: [], surpriseAt: null, photoAt: null, popped: [], unwrapped: [], lunch: {}, goodnight: {}, songAt: null, createdAt: now, serverNow: now,
+    interaction: null, invitation: null, fed: [], surpriseAt: null, photoAt: null, popped: [], unwrapped: [], lunch: {}, goodnight: {}, songAt: null, spoonfuls: 0, createdAt: now, serverNow: now,
   };
 }
 
@@ -209,7 +210,7 @@ export class GardenWorld {
     }
     if (this.state.interaction?.kind === 'hold') return no('Let go of each other’s hands first.');
     if (this.busy()) return no('Enjoy this moment together.');
-    if (['request', 'feed'].includes(action.type)) {
+    if (['request', 'feed', 'dessert'].includes(action.type)) {
       if (this.someoneIs('eat')) return no('Finish your lunch first, then stand up.');
       if (this.someoneIs('rest')) return no('Get up from the grass first.');
     }
@@ -323,6 +324,23 @@ export class GardenWorld {
         this.state.interaction = { kind: 'feed', from: role, startAt: now + 300, endAt: now + 5300 };
         for (const r of ROLES) this.state.players[r].animation = 'feed';
         break;
+      case 'dessert': {
+        if (this.mode !== 'newyear') return no('Unknown interaction.');
+        if (distance(player.position, DESSERT) > DESSERT_REACH) return no('Walk up to the dessert table first.');
+        const eaten = this.state.spoonfuls ?? 0;
+        if (eaten >= SPOONFULS) { this.state.spoonfuls = 0; break; }
+        const partner = this.state.players[partnerOf(role)];
+        if (!partner.online || distance(partner.position, DESSERT) > DESSERT_REACH) return no('Wait for ' + partnerOf(role) + ' to come to the dessert table.');
+        this.state.invitation = null;
+        this.state.spoonfuls = eaten + 1;
+        // The one with the spoon stands on the left, with the table at their reaching hand.
+        const [x, , z] = DESSERT_STAND;
+        player.position = [x - .45, 0, z]; player.rotation = Math.PI / 2;
+        partner.position = [x + .45, 0, z]; partner.rotation = -Math.PI / 2;
+        this.state.interaction = { kind: 'feed', dessert: true, from: role, startAt: now + 300, endAt: now + 5300 };
+        for (const r of ROLES) this.state.players[r].animation = 'feed';
+        break;
+      }
       case 'surprise':
         if (this.state.ceremony.phase !== 'complete') return no('Your surprise will open after the cake.');
         if (!ROLES.every(r => this.state.players[r].online && distance(this.state.players[r].position, BENCH) <= 3)) return no('Come to the lakeside together.');

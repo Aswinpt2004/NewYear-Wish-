@@ -6,6 +6,7 @@ import type { Animation, Ceremony, Role } from '../../shared/types';
 import { FEED, armSolver, biteOnStand, cakeMotion, step } from './CakeMotion';
 import { CakeBite } from './NewYearCake';
 import { lunchMotion, BITE } from './LunchMotion';
+import { DessertSpoon, scoopPoint, SPOON } from './DessertTable';
 import { Morsel, platePoint } from './Lunch';
 import { SoftShadow } from './SceneFinish';
 import { BareArm, DressPanels, Hand, TailoredLimb } from './OccasionWear';
@@ -21,10 +22,10 @@ function Limb({ length, radius, color }: { length: number; radius: number; color
 
 // Hand-local frame of a closed fist: back of the hand along +X, the handle
 // running across the palm from the heel (little finger) out past the index.
-const UP=new THREE.Vector3(0,1,0);
+const UP=new THREE.Vector3(0,1,0),SIDEWAYS=new THREE.Vector3(1,0,0);
 const GRIP_AXIS=new THREE.Vector3(0,-.45,1).normalize();
 const GRIP_BASIS=new THREE.Matrix4().makeBasis(new THREE.Vector3(1,0,0),GRIP_AXIS,new THREE.Vector3(1,0,0).cross(GRIP_AXIS)).transpose();
-export function Avatar({ role, animation, moving, time, wishing, posing=false, newyear=false, reducedMotion=false, label = true, holdSide = 'right', feeding = true, piece: bite = 0, mealAt, asleep=false, serverTime }: { role: Role; animation: Animation; wishing?:Ceremony['phase']; moving: boolean; time: React.MutableRefObject<number>; posing?:boolean; newyear?:boolean; reducedMotion?:boolean; label?: boolean; holdSide?: 'left'|'right'; feeding?: boolean; piece?: number; mealAt?: number; asleep?: boolean; serverTime?: React.MutableRefObject<number> }) {
+export function Avatar({ role, animation, moving, time, wishing, posing=false, newyear=false, reducedMotion=false, label = true, holdSide = 'right', feeding = true, piece: bite = 0, dessert = 0, mealAt, asleep=false, serverTime }: { dessert?: number; role: Role; animation: Animation; wishing?:Ceremony['phase']; moving: boolean; time: React.MutableRefObject<number>; posing?:boolean; newyear?:boolean; reducedMotion?:boolean; label?: boolean; holdSide?: 'left'|'right'; feeding?: boolean; piece?: number; mealAt?: number; asleep?: boolean; serverTime?: React.MutableRefObject<number> }) {
   const isWoman = role === 'Kunjii';
   const textile=useShirtFabric(newyear,isWoman);
   const skin = newyear ? isWoman?'#bd7f62':'#ac6d4e' : '#bd886e';
@@ -36,7 +37,7 @@ export function Avatar({ role, animation, moving, time, wishing, posing=false, n
   const exhale=useRef(0), lie=useRef(animation==='rest'?1:0);
   const solve=useMemo(armSolver,[]);
   const target=useMemo(()=>new THREE.Vector3(),[]),rest=useMemo(()=>new THREE.Vector3(),[]);
-  const upper=useRef<THREE.Group>(null), piece=useRef<THREE.Group>(null), morsel=useRef<THREE.Group>(null);
+  const upper=useRef<THREE.Group>(null), piece=useRef<THREE.Group>(null), spoonful=useRef<THREE.Group>(null), morsel=useRef<THREE.Group>(null);
   const mouth=useRef<THREE.Group>(null), mouthOpen=useRef(0);
   const lHand=useRef<THREE.Group>(null), rHand=useRef<THREE.Group>(null);
   const pair=useMemo(()=>({mine:new THREE.Vector3(),theirs:new THREE.Vector3(),point:new THREE.Vector3(),dir:new THREE.Vector3(),origin:new THREE.Vector3()}),[]);
@@ -184,7 +185,7 @@ export function Avatar({ role, animation, moving, time, wishing, posing=false, n
         // The other arm hangs relaxed at the side.
         lArm.current!.rotation.set(-.1,0,-(isWoman?.17:.12));lFore.current!.rotation.set(-.24,0,isWoman?-.1:0);
         body.current.updateWorldMatrix(true,true);
-        biteOnStand(bite,from);
+        if(dessert)scoopPoint(dessert-1,from);else biteOnStand(bite,from);
         const lips=mouths.get(partner);
         if(lips)lips.getWorldPosition(to);
         else parent.localToWorld(to.set(0,1.52,.5));
@@ -202,6 +203,13 @@ export function Avatar({ role, animation, moving, time, wishing, posing=false, n
         }else{
           desired.lerpVectors(to,home,back);desired.y+=.04*Math.sin(Math.PI*back);
         }
+        if(dessert){
+          // Dip the spoon into the bowl, level it, then point it at the partner.
+          got.copy(toward).setY(0).normalize().negate();
+          turn.setFromAxisAngle(UP,Math.atan2(-got.x,-got.z));
+          held.setFromAxisAngle(SIDEWAYS,-1.0+.95*step(age,FEED.pick,1.3)).slerp(turn,step(age,1.0,1.75));
+          desired.add(target.set(0,0,SPOON).applyQuaternion(held));
+        }
         // Aim the wrist so the fingertips land on the point.
         aim.copy(desired);
         for(let i=0;i<3;i++){
@@ -211,12 +219,16 @@ export function Avatar({ role, animation, moving, time, wishing, posing=false, n
           aim.add(desired).sub(got);
         }
         // Lifted as it lies on the slice, then turned tip first toward the partner.
-        got.subVectors(to,from).setY(0).normalize();
-        turn.setFromAxisAngle(UP,Math.atan2(-got.x,-got.z));
-        held.identity().slerp(turn,step(age,FEED.carry[0],1.6));
+        if(!dessert){
+          got.subVectors(to,from).setY(0).normalize();
+          turn.setFromAxisAngle(UP,Math.atan2(-got.x,-got.z));
+          held.identity().slerp(turn,step(age,FEED.carry[0],1.6));
+        }
         rHand.current!.getWorldQuaternion(piece.current.quaternion).invert().multiply(held);
-        piece.current.visible=age>=FEED.pick&&age<FEED.release[1];
-        piece.current.scale.setScalar(Math.max(.001,1-step(age,...FEED.release)));
+        const left=Math.max(.001,1-step(age,...FEED.release)),carrying=age>=FEED.pick&&age<FEED.release[1];
+        piece.current.visible=dessert?age>.05&&age<4.6:carrying;
+        piece.current.scale.setScalar(dessert?1:left);
+        if(spoonful.current){spoonful.current.visible=carrying;spoonful.current.scale.setScalar(left);}
         gripR.current=.45*(step(age,.5,FEED.pick)-step(age,2.2,2.6));
       }
       if(eat&&morsel.current){
@@ -369,7 +381,7 @@ export function Avatar({ role, animation, moving, time, wishing, posing=false, n
         <group ref={side < 0 ? lFore : rFore} position={[0,newyear?-.307:-.26,0]}>
           {newyear?isWoman?<BareArm part="forearm" skin={skin}/>:<TailoredLimb part="forearm" map={textile} woman={false} color={topColor}/>:<Limb length={.26} radius={.042} color={isWoman?skin:topColor}/>} {!newyear && !isWoman && <Part position={[0,-.235,0]} scale={[.045,.027,.043]} color="#f4e9d5"/>}{newyear&&!isWoman&&<mesh position={[0,-.272,0]}><cylinderGeometry args={[.047,.041,.046,20]}/><meshStandardMaterial color={topColor} roughness={.78}/></mesh>}{newyear?<group ref={side<0?lHand:rHand} position={[0,-.331,0]}>
             <Hand side={side} skin={skin} grip={side<0?gripL:gripR}/>
-            {side>0&&animation==='feed'&&feeding&&<group ref={piece} position={[-.024,-.079,.012]} visible={false}><CakeBite index={bite}/></group>}
+            {side>0&&animation==='feed'&&feeding&&<group ref={piece} position={[-.024,-.079,.012]} visible={false}>{dessert?<DessertSpoon morsel={spoonful}/>:<CakeBite index={bite}/>}</group>}
             {side<0&&animation==='eat'&&<group ref={morsel} position={[.024,-.079,.012]} visible={false}><Morsel/></group>}
           </group>:<><Part position={[0,-.295,.014]} scale={[.035,.059,.025]} color={skin}/><Part position={[-side*.028,-.277,.025]} scale={[.017,.033,.015]} color={skin}/></>}
           {!newyear&&side>0&&animation==='feed'&&feeding&&<mesh position={[0,-.35,.02]}><boxGeometry args={[.075,.065,.065]}/><meshStandardMaterial color="#edddbf" roughness={.65}/></mesh>}</group>

@@ -6,14 +6,14 @@ export type PairAction = 'hug' | 'hold' | 'dance';
 export type Animation = 'idle' | 'walk' | 'wave' | 'sit' | 'eat' | 'rest' | PairAction | 'cut' | 'feed';
 export interface Player { role: Role; position: Vec3; rotation: number; animation: Animation; online: boolean; memories: number[]; }
 export interface Ceremony { phase: 'waiting' | 'lit' | 'blown' | 'countdown' | 'cut' | 'complete'; ready: Role[]; litAt?: number | null; startAt: number | null; }
-export interface Interaction { kind: PairAction | 'feed'; from: Role; startAt: number; endAt: number | null; }
+export interface Interaction { kind: PairAction | 'feed'; from: Role; startAt: number; endAt: number | null; dessert?: boolean; }
 export interface Invitation { kind: PairAction; from: Role; expiresAt: number; }
 export interface ChatMessage { id: string; from: Role; text: string; at: number; }
 export interface WorldState {
   players: Record<Role, Player>; ceremony: Ceremony; interaction: Interaction | null;
-  invitation: Invitation | null; fed: Role[]; surpriseAt: number | null; photoAt?: number | null; popped?: number[]; unwrapped?: number[]; lunch?: Partial<Record<Role, number>>; goodnight?: Partial<Record<Role, number>>; songAt?: number | null; createdAt: number; resetAt?: number; serverNow: number;
+  invitation: Invitation | null; fed: Role[]; surpriseAt: number | null; photoAt?: number | null; popped?: number[]; unwrapped?: number[]; lunch?: Partial<Record<Role, number>>; goodnight?: Partial<Record<Role, number>>; songAt?: number | null; spoonfuls?: number; createdAt: number; resetAt?: number; serverNow: number;
 }
-export type Action = { type: 'ready' | 'wave' | 'sit' | 'eat' | 'rest' | 'goodnight' | 'stand' | 'release' | 'feed' | 'surprise' | 'light' | 'blow' | 'photo' | 'balloons' }
+export type Action = { type: 'ready' | 'wave' | 'sit' | 'eat' | 'rest' | 'goodnight' | 'stand' | 'release' | 'feed' | 'dessert' | 'surprise' | 'light' | 'blow' | 'photo' | 'balloons' }
   | { type: 'request'; kind: PairAction }
   | { type: 'respond'; accept: boolean }
   | { type: 'reset'; createdAt: number }

@@ -733,3 +733,33 @@ test('restarting the New Year garden resets both players once, preserves chat an
     assert.equal((await action(original, { type: 'reset', createdAt: anniversary.createdAt })).ok, false);
   } finally { await f.cleanup(); }
 });
+
+test('the dessert is fed to each other, needs both at the table, empties, refills and persists', async () => {
+  const f = await fixture();
+  try {
+    const { aswin: a, kunjii: b } = await newyearPair(f);
+    const world = f.server.newyearWorld, near = () => { world.state.players.Aswin.position = [-6.6, 0, -4]; world.state.players.Kunjii.position = [-5.4, 0, -4]; };
+    assert.equal((await action(a, { type: 'dessert' })).ok, false);
+    near(); world.state.players.Kunjii.position = [2, 0, 5];
+    assert.equal((await action(a, { type: 'dessert' })).ok, false);
+    near();
+    const seen = next<WorldState>(b, 'world', s => !!s.interaction?.dessert);
+    assert.equal((await action(a, { type: 'dessert' })).ok, true);
+    const shared = await seen;
+    assert.equal(shared.interaction?.from, 'Aswin'); assert.equal(shared.spoonfuls, 1);
+    assert.equal((await action(b, { type: 'dessert' })).ok, false);
+    assert.deepEqual(world.state.fed, []);
+    for (let i = 1; i < 8; i++) {
+      world.tick(Date.now() + 5500);
+      assert.equal(world.state.interaction, null);
+      assert.equal((await action(i % 2 ? b : a, { type: 'dessert' })).ok, true);
+    }
+    world.tick(Date.now() + 5500);
+    assert.equal(world.state.spoonfuls, 8);
+    await f.restart();
+    assert.equal(f.server.newyearWorld.state.spoonfuls, 8);
+    f.server.newyearWorld.state.players.Aswin.online = true;
+    assert.equal(f.server.newyearWorld.action('Aswin', { type: 'dessert' }).ok, true);
+    assert.equal(f.server.newyearWorld.state.spoonfuls, 0);
+  } finally { await f.cleanup(); }
+});

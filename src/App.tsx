@@ -204,7 +204,8 @@ export default function App() {
     }
     else if (newyear && (zone==='rest' || mine?.animation==='rest')) void room.action({ type: mine?.animation==='rest' ? 'stand' : 'rest' });
     else if (newyear && (zone==='lunch' || mine?.animation==='eat')) void room.action({ type: mine?.animation==='eat' ? 'stand' : 'eat' });
-    else if (newyear && (zone==='gifts'||zone==='gallery'||zone==='reasons'||zone==='dessert')) setPanel(zone);
+    else if (newyear && (zone==='gifts'||zone==='gallery'||zone==='reasons')) setPanel(zone);
+    else if (newyear && zone==='dessert') void room.action({ type: 'dessert' });
     else if (zone === 'cake' && !cakeComplete) void room.action({ type: 'ready' });
     else if (zone === 'memory') void inspectMemory(nearMemory);
     else if (zone === 'letter') { if (role === 'Kunjii') setPanel('letter'); else room.setNotice('This letter is waiting for Kunjii.'); }
@@ -296,7 +297,7 @@ export default function App() {
     </>}
     {room.notice && <div className="toast" role="status">{room.notice}<button onClick={() => room.setNotice('')} aria-label="Dismiss"><X size={15}/></button></div>}
 
-    {newyear && role && panel && ['letter','gallery','gifts','reasons','dessert'].includes(panel) && <Keepsakes role={role} section={panel as Keepsake} onClose={close} onLetter={setUnsealed}/>}
+    {newyear && role && panel && ['letter','gallery','gifts','reasons'].includes(panel) && <Keepsakes role={role} section={panel as Keepsake} onClose={close} onLetter={setUnsealed}/>}
     {panel==='explore' && role && world && <Explore role={role} world={world} act={room.action} open={setPanel} close={close}/>}
     {panel==='together' && role && world && <Together role={role} world={world} act={room.action} close={close}/>}
     {panel==='snapshot' && <Snapshot photo={photo} close={close}/>}

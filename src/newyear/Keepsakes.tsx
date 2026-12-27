@@ -5,10 +5,9 @@ import { ROLES, type Role } from '../../shared/types';
 import { readJson } from '../api';
 import { audioManager } from '../audio';
 import { Dialog } from '../components';
-import { Dessert } from './Dessert';
 import './keepsakes.css';
 
-export type Keepsake = 'reasons' | 'gallery' | 'gifts' | 'letter' | 'dessert';
+export type Keepsake = 'reasons' | 'gallery' | 'gifts' | 'letter';
 interface Props {
   section: Keepsake;
   role: Role;
@@ -21,7 +20,6 @@ const titles = {
   gallery: `Our ${NEW_YEAR-1}`,
   gifts: 'The New Year gift room',
   letter: 'A New Year letter from Aswin',
-  dessert: 'Death by Chocolate',
 };
 
 const number = (n: number) => String(n).padStart(2, '0');
@@ -264,7 +262,7 @@ function Gifts({ gifts, role }: Pick<Props, 'role'> & { gifts: NewYearContent['g
 
 export function Keepsakes({ section, role, onClose, onLetter }: Props) {
   return <Dialog className={'keepsakes ks-' + section + '-panel'} title={titles[section]} onClose={onClose}>
-    {section === 'dessert' ? <Dessert/> : section === 'letter' ? <Letter role={role} onLetter={onLetter}/> :
+    {section === 'letter' ? <Letter role={role} onLetter={onLetter}/> :
       <PrivateFile<NewYearContent> key={section + role} url="/api/newyear">{data => {
         if (section === 'reasons') return <Reasons reasons={data.reasons} role={role}/>;
         if (section === 'gallery') return <Album frames={data.gallery}/>;

@@ -5,7 +5,7 @@ import type { Vec3 } from '../../shared/types';
 import { Instanced, seeded } from './SceneObjects';
 import { LightHalos } from './SceneFinish';
 import { NEW_YEAR } from '../../shared/newyear';
-import { DESSERT, DessertTable } from './DessertTable';
+import { DESSERT } from '../../shared/dessert';
 import { yearTubes } from './YearFigures';
 
 export const NEWYEAR_STOPS: {zone: 'gifts'|'reasons'|'gallery'|'dessert'; at: Vec3; title: string}[] = [
@@ -202,6 +202,5 @@ export const NewYearDecor=memo(function NewYearDecor(){
   return <>
     <Arch/>
     <Stations/>
-    <DessertTable/>
   </>;
 });

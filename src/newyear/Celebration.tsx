@@ -4,6 +4,7 @@ import { CAKE, distance, partnerOf, type Action, type Role, type WorldState } fr
 import { lunchFinished } from '../../shared/lunch';
 import { BALLOON_COUNT, TREATS } from '../../shared/treats';
 import { NEW_YEAR } from '../../shared/newyear';
+import { DESSERT, DESSERT_REACH, SPOONFULS } from '../../shared/dessert';
 import { readJson } from '../api';
 import { Dialog } from '../components';
 import type { NearProp } from '../world/PhysicsWorld';
@@ -37,18 +38,28 @@ export function useNewYearSong(active:boolean, litAt:number|null|undefined, offs
   },[litAt,active,fileReady,offset]);
 }
 
+// One line for each spoonful, in the order they are shared.
+const spoonLines = [
+  'First spoonful. Quality check: passed.',
+  'Brownie found. This is not a drill.',
+  'Cream layer reached. Proceed with joy.',
+  'Chocolate again. Nobody is complaining.',
+  'Halfway. Sharing is still going well.',
+  'The spoon has stopped asking questions.',
+  'One more. It’s basically tradition.',
+  'Bowl empty. Cause: chocolate. No regrets.',
+];
 const places = [
   ['reasons', Heart, '12 wishes for '+NEW_YEAR, 'Beyond the letter table'],
   ['gallery', Images, 'Our '+(NEW_YEAR-1), 'To the left of the entrance'],
   ['gifts', Gift, 'The gift room', 'To the right of the entrance'],
-  ['dessert', IceCreamBowl, 'Death by Chocolate', 'On the dessert table, left of the path to the lake'],
   ['letter', Mail, 'A New Year letter from Aswin', 'On the table to the right of the cake'],
 ] as const;
 
 export function Explore({role, world, act, open, close}:{role:Role;world:WorldState;act:(a:Action)=>void;open:(s:Keepsake)=>void;close:()=>void}) {
   const found=world.unwrapped??[],popped=world.popped?.length??0;
   return <Dialog title="My New Year Garden" onClose={close} className="destinations">
-    <p className="panel-intro">Walk to each spot or open it here. Lunch is ready on the table to the left of the cake. Kunjii’s favourite dessert has its own table on the way to the lake. Meet by the cake for a wish, then sit together by the lake for the fireworks. When the day is over, lie down in the flowers under the lanterns, to the left of the bench, and share your earphones.</p>
+    <p className="panel-intro">Walk to each spot or open it here. Lunch is ready on the table to the left of the cake. Death by Chocolate is on its own table, left of the path to the lake. Go there together and feed each other a spoonful. Meet by the cake for a wish, then sit together by the lake for the fireworks. When the day is over, lie down in the flowers under the lanterns, to the left of the bench, and share your earphones.</p>
     {places.map(([key,Icon,title,hint])=>
       <button key={key} disabled={key==='letter' && role!=='Kunjii'} onClick={()=>open(key)}>
         <Icon size={22}/><span>{title}<small>{key==='letter' && role!=='Kunjii'?'Sealed for Kunjii':hint}</small></span><ChevronRight size={16}/>
@@ -57,6 +68,7 @@ export function Explore({role, world, act, open, close}:{role:Role;world:WorldSt
     <p className="panel-intro">Walk up to any gift box and cut its ribbon. Each one hides something small.</p>
     <ul className="treat-shelf">{TREATS.map(({icon,name},i)=><li key={name} className={found.includes(i)?'found':''} title={found.includes(i)?name:undefined}
       aria-label={found.includes(i)?name:'Still wrapped'}>{found.includes(i)?icon:<Gift size={17} strokeWidth={1.4}/>}</li>)}</ul>
+    <p className="treat-count">Death by Chocolate · {world.spoonfuls??0}/{SPOONFULS} spoonfuls shared</p>
     <p className="treat-count">Balloons popped · {popped}/{BALLOON_COUNT}</p>
     <p className="panel-intro">Tap a balloon to pop it.</p>
     {popped>0&&<button className="refill" onClick={()=>{act({type:'balloons'});close()}}><PartyPopper size={17}/> Blow up new balloons</button>}
@@ -138,7 +150,7 @@ export function NewYearActions({role,world,act,zone,interact,near,play,now,open,
         {near.kind==='gift'?<><Scissors size={17}/> Cut the ribbon</>:<><PartyPopper size={17}/> Pop a balloon</>} <span className="keycap">F</span>
       </button>}
       {interaction ? <>
-        <p>{interaction.kind==='dance'?'The first dance of the year.':interaction.kind==='hug'?'A New Year hug.':interaction.kind==='feed'?'New Year cake tastes better shared.':interaction.from===role?'Lead the way, hand in hand.':partner+' is leading the way.'}</p>
+        <p>{interaction.kind==='dance'?'The first dance of the year.':interaction.kind==='hug'?'A New Year hug.':interaction.dessert?spoonLines[(world.spoonfuls??1)-1]:interaction.kind==='feed'?'New Year cake tastes better shared.':interaction.from===role?'Lead the way, hand in hand.':partner+' is leading the way.'}</p>
         {(interaction.kind==='hold'||interaction.kind==='dance')&&<button onClick={()=>act({type:'release'})}>{interaction.kind==='hold'?'Let go gently':'End dance'}</button>}
       </> : invitation?.from===role ? <button onClick={()=>act({type:'release'})}>Waiting for {partner} · Cancel</button>
       : dining ? <>
@@ -159,7 +171,10 @@ export function NewYearActions({role,world,act,zone,interact,near,play,now,open,
           {phase==='waiting'?<><Flame size={18}/>Light 12 candles</>:phase==='lit'?<><Wind size={18}/>Blow out the candles</>:<><CakeSlice size={18}/>Cut together</>}<span className="keycap">E</span>
         </button>}
         {muted&&<button onClick={()=>open('music')}>Music off · Sound settings</button>}
-      </div> : zone==='bench' ? <>
+      </div> : zone==='dessert' ? (world.spoonfuls??0)>=SPOONFULS ? <button className="primary" onClick={interact}><IceCreamBowl size={17}/> Fill the bowl again <span className="keycap">E</span></button>
+        : online&&distance(players[partner].position,DESSERT)<=DESSERT_REACH&&!['sit','eat','rest'].includes(players[partner].animation) ? <button className="primary" onClick={interact}><IceCreamBowl size={17}/> Feed {partner} a spoonful <span className="keycap">E</span></button>
+        : <p>Death by Chocolate, made for sharing. Waiting for {partner}.</p>
+      : zone==='bench' ? <>
         {seated&&complete&&online&&players[partner].animation==='sit' ? <button className="primary" onClick={()=>act({type:'surprise'})}><Sparkles size={17}/>{world.surpriseAt?'Replay fireworks':'Watch fireworks together'}</button> : seated?<p>{complete?'Waiting for '+partner+' to sit beside you.':'Cut the cake together to unlock fireworks.'}</p>:null}
         <button onClick={interact}><Moon size={16}/>{seated?'Stand up':'Sit by the lake'}</button>
       </>
