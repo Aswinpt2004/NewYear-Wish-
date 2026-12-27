@@ -11,7 +11,9 @@ export interface Invitation { kind: PairAction; from: Role; expiresAt: number; }
 export interface ChatMessage { id: string; from: Role; text: string; at: number; }
 export interface WorldState {
   players: Record<Role, Player>; ceremony: Ceremony; interaction: Interaction | null;
-  invitation: Invitation | null; fed: Role[]; surpriseAt: number | null; photoAt?: number | null; popped?: number[]; unwrapped?: number[]; lunch?: Partial<Record<Role, number>>; goodnight?: Partial<Record<Role, number>>; songAt?: number | null; createdAt: number; resetAt?: number; serverNow: number;
+  invitation: Invitation | null; fed: Role[]; surpriseAt: number | null; photoAt?: number | null; popped?: number[]; unwrapped?: number[]; lunch?: Partial<Record<Role, number>>; goodnight?: Partial<Record<Role, number>>; songAt?: number | null; waves?: Partial<Record<Role, number>>; createdAt: number; resetAt?: number; serverNow: number;
+  // Shared storage stamps every committed snapshot so clients can ignore older ones.
+  version?: number;
 }
 export type Action = { type: 'ready' | 'wave' | 'sit' | 'eat' | 'rest' | 'goodnight' | 'stand' | 'release' | 'feed' | 'surprise' | 'light' | 'blow' | 'photo' | 'balloons' }
   | { type: 'request'; kind: PairAction }

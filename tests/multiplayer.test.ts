@@ -410,6 +410,19 @@ test('both routes share identities but isolate player state, voice signals and c
 test('private newyear content and letter reload from disk, recordings accept range requests', async () => {
   const f = await fixture();
   try {
+    // The personal templates are not committed; this test runs on made-up content.
+    const frame = { caption: 'A made-up memory', text: 'Only for the test suite.', photo: 'test-photo.jpg' };
+    const sampleContent = {
+      music: 'test-song.mp3',
+      reasons: Array.from({ length: 12 }, (_, index) => `Made-up reason ${index + 1}`),
+      gallery: [frame],
+      eggs: Array.from({ length: 6 }, (_, index) => ({ title: `Note ${index + 1}`, text: `Made-up garden note ${index + 1}` })),
+      gifts: { lockFinal: true, memories: [frame], message: 'A made-up gift message.', recording: 'test-recording.mp3', secret: 'A made-up secret.' },
+    };
+    await writeFile(join(f.config.dataDir, 'newyear.json'), JSON.stringify(sampleContent));
+    await writeFile(join(f.config.dataDir, 'newyear-letter.json'), JSON.stringify({
+      salutation: 'Dear Test,', paragraphs: ['This is made-up test text.'], signature: 'With endless love,\nYour Aswin.', ready: true,
+    }));
     const a = await f.login('Aswin'), b = await f.login('Kunjii');
     for (const api of ['newyear', 'newyear/letter', 'ice']) {
       assert.equal((await fetch(f.url + '/api/' + api)).status, 401);

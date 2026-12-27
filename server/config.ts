@@ -16,6 +16,9 @@ export interface ServerConfig {
   requireCodes?: boolean;
   cloud?: CloudConfig;
   turn?: { urls: string[]; username: string; credential: string };
+  /** Upstash Redis URL for the shared garden. Without it, the server keeps SQLite locally. */
+  redisUrl?: string;
+  redisKeyPrefix?: string;
 }
 
 export function loadConfig(): ServerConfig {
@@ -39,6 +42,9 @@ export function loadConfig(): ServerConfig {
     secureCookies: process.env.COOKIE_SECURE === 'true' || publicUrl?.startsWith('https://') === true || serverless,
     dev: process.argv.includes('--dev'),
     serverless,
+    // Upstash supplies REDIS_URL (with KV_URL as its older alias) through the Marketplace integration.
+    redisUrl: process.env.REDIS_URL || process.env.KV_URL || undefined,
+    redisKeyPrefix: process.env.REDIS_KEY_PREFIX || undefined,
     cloud: loadCloud(),
     requireCodes: process.env.NODE_ENV === 'production',
     accessCodes: { Aswin: process.env.ASWIN_ACCESS_CODE, Kunjii: process.env.KUNJII_ACCESS_CODE },

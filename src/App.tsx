@@ -51,6 +51,7 @@ export default function App() {
   const [loaded, setLoaded] = useState(false);
   const [graphicsFailed, setGraphicsFailed] = useState(false);
   const [entered, setEntered] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
   const [intro, setIntro] = useState(() => readPreference('anniversary.intro', '') ? 4 : 0);
   const [now, setNow] = useState(Date.now());
   const [selectedRole, setSelectedRole] = useState<Role>(newyear ? 'Kunjii' : 'Aswin');
@@ -140,6 +141,13 @@ export default function App() {
   useEffect(() => {
     if (connection === 'online' && world && role) { setEntered(true); setPanel(old => old === 'login' ? null : old); if(!newyear) savePreference('anniversary.intro', 'true'); }
   }, [connection, !!world, role]);
+  // A server connection can renew itself in about a second; only mention it when it takes longer.
+  useEffect(() => {
+    if (connection === 'online' || connection === 'idle') { setReconnecting(false); return; }
+    if (connection === 'error') { setReconnecting(true); return; }
+    const timer = setTimeout(() => setReconnecting(true), 2500);
+    return () => clearTimeout(timer);
+  }, [connection]);
   useEffect(() => {
     if (!entered) return;
     if (partnerOnline && !previousPartner.current) {
@@ -227,6 +235,7 @@ export default function App() {
   };
   const leave = async () => { await room.logout(); setEntered(false); if(newyear) setLoaded(false); setPhoto(''); setZone(null); setChatDraft(''); setSeenMessages(0); setShowTips(true); setWelcome(''); close(); input.current = { x: 0, y: 0 }; };
   const controlsEnabled = sceneActive && connection === 'online' && !panel && !consent && !inFinale;
+  const showReconnecting = connection === 'error' || (connection !== 'online' && reconnecting);
   const hasUnread = room.messages.length > seenMessages && panel !== 'chat';
   const memory = memories[openMemory];
 
@@ -235,7 +244,7 @@ export default function App() {
     {newyear && entered && !loaded && <Preparing/>}
     <div className="vignette" aria-hidden="true" />
     <header className={newyear && (world?.ceremony.phase==='cut'||world?.ceremony.phase==='countdown')?'topbar cake-shot':'topbar'}>{newyear ? (entered ? <ChapterMark/> : <CoverMark/>) : <Brand />}
-      {entered && <div className={`presence ${connection !== 'online' ? 'is-reconnecting' : ''}`}><span className={`presence-dot ${partnerOnline && connection === 'online' ? 'together' : ''}`} />{connection !== 'online' ? 'Reconnecting…' : partnerOnline ? 'Here, together' : `Waiting for ${partner}…`}<span className="presence-count">{partnerOnline ? '2' : '1'} / 2</span></div>}
+      {entered && <div className={`presence ${showReconnecting ? 'is-reconnecting' : ''}`}><span className={`presence-dot ${partnerOnline && !showReconnecting ? 'together' : ''}`} />{showReconnecting ? 'Reconnecting…' : partnerOnline ? 'Here, together' : `Waiting for ${partner}…`}<span className="presence-count">{partnerOnline ? '2' : '1'} / 2</span></div>}
       <nav className="top-actions" aria-label="Experience controls">
         {newyear && entered && <button className="icon-button explore-button" onClick={()=>setPanel('explore')}><Sparkles size={17}/> Explore</button>}
         {!newyear && entered && <button className="text-button story-button" onClick={() => setPanel('story')}>Our story <span>{mine?.memories.length || 0}/6</span></button>}
@@ -264,7 +273,7 @@ export default function App() {
     {sceneActive && <>
       {!newyear && <div className="chapter-label"><span>CHAPTER 02</span><p>{world?.surpriseAt ? 'Under the same stars' : cakeComplete ? 'The rest of our story' : 'An evening for us'}</p></div>}
       {!newyear && !!welcome && !busy && <div className="arrival" aria-live="polite"><span className="eyebrow">NO MORE DISTANCE, FOR A WHILE</span><h2>{welcome}</h2></div>}
-      {connection !== 'online' && <div className="connection-banner" role="status"><span className="loading-ring small"/><div><strong>Finding our way back…</strong><p>Your place and our story are safe.</p>{room.error && <small>{room.error}</small>}{connection === 'error' && <button className="text-button" onClick={async () => { await leave(); setPanel('login'); }}>Choose your character</button>}</div></div>}
+      {showReconnecting && <div className="connection-banner" role="status"><span className="loading-ring small"/><div><strong>Finding our way back…</strong><p>Your place and our story are safe.</p>{room.error && <small>{room.error}</small>}{connection === 'error' && <button className="text-button" onClick={async () => { await leave(); setPanel('login'); }}>Choose your character</button>}</div></div>}
       {newyear && world?.ceremony.phase === 'countdown' && elapsed<3000 && <div className="cake-count" aria-live="polite">{elapsed<0?'Together':3-Math.floor(elapsed/1000)}</div>}
       {!newyear && world?.ceremony.phase === 'countdown' && <div className="cinematic-overlay"><span className="eyebrow">ONE MOMENT. BOTH OF US.</span><h2 className="countdown">{elapsed < 0 ? 'Together' : elapsed < 3000 ? Math.max(1, 3 - Math.floor(elapsed / 1000)) : newyear?'Together!':'Make a wish'}</h2><p>{newyear?'Time to cut the cake.':'Ready for another beautiful year?'}</p></div>}
       {world?.ceremony.phase === 'cut' && (!newyear||elapsed>=9090) && <div className="cinematic-overlay celebration"><span className="eyebrow">ASWIN × KUNJII</span><h2>{newyear?'Happy New Year, Kunjii!':'Happy Anniversary.'}</h2><p>{newyear?'A brand new year, and all of it with you.':'Two years. And I’d choose you all over again.'}</p></div>}

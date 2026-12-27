@@ -23,14 +23,23 @@ export function useWorld(newyear = true) {
   const [socket, setSocket] = useState<Socket | null>(null);
   const socketRef = useRef<Socket | null>(null);
   const offset = useRef(0);
+  const worldVersion = useRef(0);
   const [notice, setNotice] = useState('');
   const attach = useCallback((as: Role) => {
     socketRef.current?.disconnect();
+    worldVersion.current = 0;
     setRole(as); setError(null); setConnection('connecting');
     const next = io({ auth: { mode: newyear ? 'newyear' : 'anniversary' }, autoConnect: false, transports: ['websocket'], reconnection: true, reconnectionDelay: 800, reconnectionDelayMax: 4000 });
     socketRef.current = next; setSocket(next);
     next.on('connect', () => { setConnection('online'); setError(null); });
-    next.on('world', (state: WorldState) => { offset.current = state.serverNow - Date.now(); setWorld(state); });
+    next.on('world', (state: WorldState) => {
+      // Shared storage numbers every snapshot; an older one must never replace a newer one.
+      if (typeof state.version === 'number') {
+        if (state.version < worldVersion.current) return;
+        worldVersion.current = state.version;
+      }
+      offset.current = state.serverNow - Date.now(); setWorld(state);
+    });
     next.on('history', (history: ChatMessage[]) => setMessages(history));
     next.on('chat', (message: ChatMessage) => setMessages(old => [...old.filter(m => m.id !== message.id), message].slice(-80)));
     next.on('notice', (message: string) => setNotice(message));
