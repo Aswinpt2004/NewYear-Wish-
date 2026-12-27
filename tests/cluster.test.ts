@@ -11,6 +11,7 @@ import { GardenRedis } from '../server/redis.ts';
 import type { ServerConfig } from '../server/config.ts';
 import type { Action, ActionResult, ChatMessage, GardenMode, PropPose, Role, WorldState } from '../shared/types.ts';
 import { SPAWNS } from '../shared/types.ts';
+import { SPOONFULS } from '../shared/dessert.ts';
 
 function findRedisUrl(): string | undefined {
   if (process.env.REDIS_URL) return process.env.REDIS_URL;
@@ -56,19 +57,17 @@ interface Player {
 
 interface Instance {
   url: string;
-  login(role: Role, cookie?: string, code?: string): Promise<{ status: number; cookie: string; body: { ok?: boolean; error?: string; requiresCode?: boolean; role?: Role } }>;
+  login(role: Role, cookie?: string): Promise<{ status: number; cookie: string; body: { ok?: boolean; error?: string; role?: Role } }>;
   connect(cookie: string, role: Role, mode?: GardenMode): Promise<Player>;
   close(): Promise<void>;
 }
 
-async function startInstance(options: { prefix: string; secret: string; accessCodes?: Partial<Record<Role, string>> }): Promise<Instance> {
+async function startInstance(options: { prefix: string; secret: string }): Promise<Instance> {
   const directory = await mkdtemp(join(tmpdir(), 'anniversary-cluster-'));
   const config: ServerConfig = {
     port: 0, host: '127.0.0.1', dataDir: directory,
     sessionSecret: options.secret, secureCookies: false, dev: false,
     redisUrl, redisKeyPrefix: options.prefix,
-    accessCodes: options.accessCodes,
-    requireCodes: !!options.accessCodes,
   };
   const server = await createAnniversaryServer(config);
   const url = `http://127.0.0.1:${await server.listen()}`;
@@ -76,9 +75,9 @@ async function startInstance(options: { prefix: string; secret: string; accessCo
   let closed = false;
   return {
     url,
-    async login(role, cookie = '', code) {
-      const response = await fetch(`${url}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify({ role, code }) });
-      return { status: response.status, cookie: response.headers.get('set-cookie')?.split(';')[0] ?? '', body: await response.json() as { ok?: boolean; error?: string; requiresCode?: boolean; role?: Role } };
+    async login(role, cookie = '') {
+      const response = await fetch(`${url}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify({ role }) });
+      return { status: response.status, cookie: response.headers.get('set-cookie')?.split(';')[0] ?? '', body: await response.json() as { ok?: boolean; error?: string; role?: Role } };
     },
     async connect(cookie, role, mode: GardenMode = 'newyear') {
       const socket = io(url, { auth: { mode }, transports: ['websocket'], extraHeaders: { Cookie: cookie }, autoConnect: false, reconnection: false, forceNew: true });
@@ -137,8 +136,8 @@ async function moveNow(player: Player, position: [number, number, number], anima
   return result;
 }
 
-async function withCluster(options: { accessCodes?: Partial<Record<Role, string>> }, run: (context: {
-  one: Instance; two: Instance; admin: GardenRedis; start: (accessCodes?: Partial<Record<Role, string>>) => Promise<Instance>;
+async function withCluster(run: (context: {
+  one: Instance; two: Instance; admin: GardenRedis; start: () => Promise<Instance>;
 }) => Promise<void>): Promise<void> {
   assert.ok(redisUrl, 'REDIS_URL is required for this test.');
   const prefix = `garden:test:${randomBytes(6).toString('base64url')}:`;
@@ -147,8 +146,8 @@ async function withCluster(options: { accessCodes?: Partial<Record<Role, string>
   await admin.connect();
   assert.equal(await admin.ping(), true);
   const instances: Instance[] = [];
-  const start = async (accessCodes = options.accessCodes) => {
-    const instance = await startInstance({ prefix, secret, accessCodes });
+  const start = async () => {
+    const instance = await startInstance({ prefix, secret });
     instances.push(instance);
     return instance;
   };
@@ -164,7 +163,7 @@ async function withCluster(options: { accessCodes?: Partial<Record<Role, string>
 }
 
 test('two server instances share movement, chat, voice signals, objects and invitations', { skip }, async () => {
-  await withCluster({}, async ({ one, two, admin }) => {
+  await withCluster(async ({ one, two, admin }) => {
     const loginA = await one.login('Aswin');
     const loginB = await two.login('Kunjii');
     assert.equal(loginA.status, 200);
@@ -240,7 +239,7 @@ test('two server instances share movement, chat, voice signals, objects and invi
 });
 
 test('simultaneous actions settle once and both instances agree', { skip }, async () => {
-  await withCluster({}, async ({ one, two }) => {
+  await withCluster(async ({ one, two }) => {
     const a = await one.connect((await one.login('Aswin')).cookie, 'Aswin');
     const b = await two.connect((await two.login('Kunjii')).cookie, 'Kunjii');
     await until(() => a.latest()?.players.Kunjii.online && b.latest()?.players.Aswin.online, 'both online');
@@ -283,16 +282,50 @@ test('simultaneous actions settle once and both instances agree', { skip }, asyn
   });
 });
 
-test('sessions, access codes and logout are shared, and a fresh instance keeps progress', { skip }, async () => {
-  const codes = { Aswin: randomBytes(18).toString('base64url'), Kunjii: randomBytes(18).toString('base64url') };
-  await withCluster({ accessCodes: codes }, async ({ one, two, start }) => {
-    // Each character needs their own private code; the cookie works on every instance.
-    const noCode = await one.login('Aswin');
-    assert.equal(noCode.status, 403);
-    assert.equal(noCode.body.requiresCode, true);
-    const wrongCode = await one.login('Aswin', '', codes.Kunjii);
-    assert.equal(wrongCode.status, 403);
-    const sessionA = await one.login('Aswin', '', codes.Aswin);
+test('death by chocolate counts one spoonful for two simultaneous presses on different instances', { skip }, async () => {
+  await withCluster(async ({ one, two }) => {
+    const a = await one.connect((await one.login('Aswin')).cookie, 'Aswin');
+    const b = await two.connect((await two.login('Kunjii')).cookie, 'Kunjii');
+    await until(() => a.latest()?.players.Kunjii.online && b.latest()?.players.Aswin.online, 'both online');
+
+    await Promise.all([walk(a, [-6.6, 0, -4]), walk(b, [-5.4, 0, -4])]);
+
+    // Both press at the same instant on different instances: only one spoonful is taken.
+    const [firstA, firstB] = await Promise.all([
+      action(a.socket, { type: 'dessert' }),
+      action(b.socket, { type: 'dessert' }),
+    ]);
+    assert.equal([firstA, firstB].filter(result => result.ok).length, 1, 'exactly one simultaneous press counts');
+    for (const player of [a, b]) {
+      const state = await until(() => player.latest()?.interaction?.dessert && player.latest(), 'shared dessert feeding');
+      assert.equal(state.spoonfuls, 1);
+      assert.equal(state.interaction?.kind, 'feed');
+    }
+    const spent = firstA.ok ? a : b;
+    assert.equal((await action(spent.socket, { type: 'dessert' })).ok, false, 'the bowl cannot be served while a spoonful is being shared');
+
+    // The remaining spoonfuls alternate across instances until the bowl is empty.
+    for (let taken = 2; taken <= SPOONFULS; taken++) {
+      for (const player of [a, b]) await until(() => player.latest()?.interaction === null, 'spoonful finishes', 9000);
+      const next = taken % 2 ? b : a;
+      assert.equal((await action(next.socket, { type: 'dessert' })).ok, true, `spoonful ${taken}`);
+      for (const player of [a, b]) await until(() => player.latest()?.spoonfuls === taken, `spoonful ${taken} on both instances`);
+    }
+    for (const player of [a, b]) await until(() => player.latest()?.interaction === null, 'last spoonful finishes', 9000);
+
+    // The empty bowl is refilled by the next dessert press instead of serving a spoonful.
+    assert.equal((await action(a.socket, { type: 'dessert' })).ok, true);
+    for (const player of [a, b]) {
+      const state = await until(() => player.latest()?.spoonfuls === 0 && player.latest(), 'refilled bowl');
+      assert.equal(state.interaction, null);
+    }
+  });
+});
+
+test('sessions and logout are shared, and a fresh instance keeps progress', { skip }, async () => {
+  await withCluster(async ({ one, two, start }) => {
+    // Visitors just choose their character; the cookie works on every instance.
+    const sessionA = await one.login('Aswin');
     assert.equal(sessionA.status, 200);
     assert.equal(sessionA.body.role, 'Aswin');
     const sessionOnTwo = await fetch(`${two.url}/api/session`, { headers: { Cookie: sessionA.cookie } });
@@ -306,13 +339,13 @@ test('sessions, access codes and logout are shared, and a fresh instance keeps p
     assert.equal((await send(a.socket, 'chat', 'Kept for the next instance')).ok, true);
 
     // Another device cannot enter as the same character while they are here.
-    const occupied = await two.login('Aswin', '', codes.Aswin);
+    const occupied = await two.login('Aswin');
     assert.equal(occupied.status, 409);
 
     // Closing the instance that hosted the game keeps the login, chat and garden for a fresh instance.
     a.socket.disconnect();
     await one.close();
-    const three = await start(codes);
+    const three = await start();
     const sessionOnThree = await fetch(`${three.url}/api/session`, { headers: { Cookie: sessionA.cookie } });
     assert.equal((await sessionOnThree.json() as { ok: boolean; role: Role }).ok, true);
     const a3 = await three.connect(sessionA.cookie, 'Aswin');
@@ -327,8 +360,8 @@ test('sessions, access codes and logout are shared, and a fresh instance keeps p
     assert.equal((await afterLogout.json() as { ok: boolean }).ok, false);
     await assert.rejects(two.connect(sessionA.cookie, 'Aswin'), /Choose your character/);
 
-    // Once signed out, the character can enter again with their own code.
-    const fresh = await two.login('Aswin', '', codes.Aswin);
+    // Once signed out, the character can enter again.
+    const fresh = await two.login('Aswin');
     assert.equal(fresh.status, 200);
   });
 });

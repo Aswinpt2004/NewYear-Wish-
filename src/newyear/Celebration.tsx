@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { CakeSlice, Camera, ChevronRight, Download, Flame, Gift, Heart, Images, Mail, Moon, MoonStar, PartyPopper, Scissors, Sparkles, Utensils, Wind } from 'lucide-react';
+import { CakeSlice, Camera, ChevronRight, Download, Flame, Gift, Heart, IceCreamBowl, Images, Mail, Moon, MoonStar, PartyPopper, Scissors, Sparkles, Utensils, Wind } from 'lucide-react';
 import { CAKE, distance, partnerOf, type Action, type Role, type WorldState } from '../../shared/types';
 import { lunchFinished } from '../../shared/lunch';
 import { BALLOON_COUNT, TREATS } from '../../shared/treats';
 import { NEW_YEAR } from '../../shared/newyear';
+import { DESSERT, DESSERT_REACH, SPOONFULS } from '../../shared/dessert';
 import { readJson } from '../api';
 import { Dialog } from '../components';
 import type { NearProp } from '../world/PhysicsWorld';
 import type { Keepsake } from './Keepsakes';
 import { audioManager } from '../audio';
 
-export type Zone = 'cake'|'bench'|'lunch'|'rest'|'memory'|'letter'|'gifts'|'reasons'|'gallery'|null;
+export type Zone = 'cake'|'bench'|'lunch'|'rest'|'memory'|'letter'|'gifts'|'reasons'|'gallery'|'dessert'|null;
 export type NewYearPanel = Keepsake|'explore'|'together'|'snapshot';
 
 export function useNewYearSong(active:boolean, litAt:number|null|undefined, offset:React.MutableRefObject<number>, notice:(v:string)=>void) {
@@ -37,17 +38,28 @@ export function useNewYearSong(active:boolean, litAt:number|null|undefined, offs
   },[litAt,active,fileReady,offset]);
 }
 
+// One line for each spoonful, in the order they are shared.
+const spoonLines = [
+  'First spoonful. Quality check: passed.',
+  'Brownie found. This is not a drill.',
+  'Cream layer reached. Proceed with joy.',
+  'Chocolate again. Nobody is complaining.',
+  'Halfway. Sharing is still going well.',
+  'The spoon has stopped asking questions.',
+  'One more. It’s basically tradition.',
+  'Bowl empty. Cause: chocolate. No regrets.',
+];
 const places = [
-  ['reasons', Heart, '12 wishes for our '+NEW_YEAR, 'Beyond the letter table'],
-  ['gallery', Images, 'Our '+(NEW_YEAR-1)+' in pictures', 'To the left of the entrance'],
+  ['reasons', Heart, '12 wishes for '+NEW_YEAR, 'Beyond the letter table'],
+  ['gallery', Images, 'Our '+(NEW_YEAR-1), 'To the left of the entrance'],
   ['gifts', Gift, 'The gift room', 'To the right of the entrance'],
   ['letter', Mail, 'A New Year letter from Aswin', 'On the table to the right of the cake'],
 ] as const;
 
 export function Explore({role, world, act, open, close}:{role:Role;world:WorldState;act:(a:Action)=>void;open:(s:Keepsake)=>void;close:()=>void}) {
   const found=world.unwrapped??[],popped=world.popped?.length??0;
-  return <Dialog title="Your little world" onClose={close} className="destinations">
-    <p className="panel-intro">Walk to each spot or open it here. Lunch is ready on the table to the left of the cake. Meet by the cake for a wish, then sit together by the lake for the fireworks. When the day is over, lie down in the flowers under the lanterns, to the left of the bench, and share your earphones.</p>
+  return <Dialog title="My New Year Garden" onClose={close} className="destinations">
+    <p className="panel-intro">Walk to each spot or open it here. Lunch is ready on the table to the left of the cake. Death by Chocolate is on its own table, left of the path to the lake. Go there together and feed each other a spoonful. Meet by the cake for a wish, then sit together by the lake for the fireworks. When the day is over, lie down in the flowers under the lanterns, to the left of the bench, and share your earphones.</p>
     {places.map(([key,Icon,title,hint])=>
       <button key={key} disabled={key==='letter' && role!=='Kunjii'} onClick={()=>open(key)}>
         <Icon size={22}/><span>{title}<small>{key==='letter' && role!=='Kunjii'?'Sealed for Kunjii':hint}</small></span><ChevronRight size={16}/>
@@ -56,6 +68,7 @@ export function Explore({role, world, act, open, close}:{role:Role;world:WorldSt
     <p className="panel-intro">Walk up to any gift box and cut its ribbon. Each one hides something small.</p>
     <ul className="treat-shelf">{TREATS.map(({icon,name},i)=><li key={name} className={found.includes(i)?'found':''} title={found.includes(i)?name:undefined}
       aria-label={found.includes(i)?name:'Still wrapped'}>{found.includes(i)?icon:<Gift size={17} strokeWidth={1.4}/>}</li>)}</ul>
+    <p className="treat-count">Death by Chocolate · {world.spoonfuls??0}/{SPOONFULS} spoonfuls shared</p>
     <p className="treat-count">Balloons popped · {popped}/{BALLOON_COUNT}</p>
     <p className="panel-intro">Tap a balloon to pop it.</p>
     {popped>0&&<button className="refill" onClick={()=>{act({type:'balloons'});close()}}><PartyPopper size={17}/> Blow up new balloons</button>}
@@ -92,7 +105,7 @@ export function Together({role,world,act,close}:Shared & {close:()=>void}) {
   const bothClose=distance(world.players[role].position,world.players[partner].position)<=3.5;
   const seated = Object.values(world.players).some(p=>['sit','eat','rest'].includes(p.animation));
   const send=(a:Action)=>{close();act(a)};
-  return <Dialog title="Just the two of us" onClose={close}>
+  return <Dialog title="Share a moment" onClose={close}>
     <p className="panel-intro">{!bothClose?'Walk closer to each other to share a moment.':seated?'Stand up to dance or hold hands.':'Send a little invitation to '+partner+'.'}</p>
     <div className="pair-actions">
       <button onClick={()=>send({type:'wave'})} disabled={['sit','eat','rest'].includes(world.players[role].animation)}>Wave hello</button>
@@ -137,16 +150,16 @@ export function NewYearActions({role,world,act,zone,interact,near,play,now,open,
         {near.kind==='gift'?<><Scissors size={17}/> Cut the ribbon</>:<><PartyPopper size={17}/> Pop a balloon</>} <span className="keycap">F</span>
       </button>}
       {interaction ? <>
-        <p>{interaction.kind==='dance'?'The first dance of the year, just us.':interaction.kind==='hug'?'Right here. With you.':interaction.kind==='feed'?'The sweetest bite is yours.':interaction.from===role?'Lead the way, hand in hand.':partner+' is leading the way.'}</p>
+        <p>{interaction.kind==='dance'?'The first dance of the year.':interaction.kind==='hug'?'A New Year hug.':interaction.dessert?spoonLines[(world.spoonfuls??1)-1]:interaction.kind==='feed'?'New Year cake tastes better shared.':interaction.from===role?'Lead the way, hand in hand.':partner+' is leading the way.'}</p>
         {(interaction.kind==='hold'||interaction.kind==='dance')&&<button onClick={()=>act({type:'release'})}>{interaction.kind==='hold'?'Let go gently':'End dance'}</button>}
       </> : invitation?.from===role ? <button onClick={()=>act({type:'release'})}>Waiting for {partner} · Cancel</button>
       : dining ? <>
-        <p>{plateEmpty?'All finished. Room for a little more?':'Mandi rice and chicken curry, made with love.'}</p>
+        <p>{plateEmpty?'All finished. Room for a little more?':'Mandi rice, chicken curry and pazham pori (banana fritters).'}</p>
         {plateEmpty&&<button className="primary" onClick={()=>act({type:'eat'})}><Utensils size={17}/> Have some more</button>}
         <button onClick={interact}>Stand up <span className="keycap">E</span></button>
       </>
       : lying ? <>
-        <p>{world.songAt?'One song, one pair of earphones, just us.':'One earphone is yours. The other is waiting for '+partner+'.'}</p>
+        <p>{world.songAt?'One song, one shared pair of earphones.':'One earphone is yours. The other is waiting for '+partner+'.'}</p>
         <button className="primary" onClick={()=>act({type:'goodnight'})}><MoonStar size={17}/> Say good night</button>
         <button onClick={interact}>Get up <span className="keycap">E</span></button>
       </>
@@ -158,7 +171,10 @@ export function NewYearActions({role,world,act,zone,interact,near,play,now,open,
           {phase==='waiting'?<><Flame size={18}/>Light 12 candles</>:phase==='lit'?<><Wind size={18}/>Blow out the candles</>:<><CakeSlice size={18}/>Cut together</>}<span className="keycap">E</span>
         </button>}
         {muted&&<button onClick={()=>open('music')}>Music off · Sound settings</button>}
-      </div> : zone==='bench' ? <>
+      </div> : zone==='dessert' ? (world.spoonfuls??0)>=SPOONFULS ? <button className="primary" onClick={interact}><IceCreamBowl size={17}/> Fill the bowl again <span className="keycap">E</span></button>
+        : online&&distance(players[partner].position,DESSERT)<=DESSERT_REACH&&!['sit','eat','rest'].includes(players[partner].animation) ? <button className="primary" onClick={interact}><IceCreamBowl size={17}/> Feed {partner} a spoonful <span className="keycap">E</span></button>
+        : <p>Death by Chocolate, made for sharing. Waiting for {partner}.</p>
+      : zone==='bench' ? <>
         {seated&&complete&&online&&players[partner].animation==='sit' ? <button className="primary" onClick={()=>act({type:'surprise'})}><Sparkles size={17}/>{world.surpriseAt?'Replay fireworks':'Watch fireworks together'}</button> : seated?<p>{complete?'Waiting for '+partner+' to sit beside you.':'Cut the cake together to unlock fireworks.'}</p>:null}
         <button onClick={interact}><Moon size={16}/>{seated?'Stand up':'Sit by the lake'}</button>
       </>
@@ -184,16 +200,16 @@ export function Snapshot({photo,close}:{photo:string;close:()=>void}) {
 }
 
 const lines = [
-  'One more year around the sun, and I spent it with you.',
-  'Thank you for every laugh, every late night talk, every little tantrum and every ordinary day we turned into a memory.',
-  'Happy New Year, my favourite human.',
-  'Whatever this year brings, I’m bringing you with me.',
-  NEW_YEAR+': Let the beautiful story continue.',
+  'Happy New Year, Kunjii!',
+  'Here’s to your dreams.',
+  'Here’s to your laugh.',
+  'Here’s to good days ahead.',
+  `May ${NEW_YEAR} be kind to you.`,
 ];
 export function Finale({elapsed}:{elapsed:number}) {
-  const i=elapsed<6500?0:elapsed<19500?1:elapsed<27500?2:elapsed<34000?3:4;
+  const i=elapsed<8000?0:elapsed<16000?1:elapsed<24000?2:elapsed<32000?3:4;
   return <div className="newyear-finale">
-    <div className="sky-wishes" aria-hidden="true">{['More laughter','New places','Big adventures','Brave starts','Little joys','Always us'].map((s,n)=><span key={s} style={{animationDelay:n*5+'s'}}>{s}</span>)}</div>
+    <div className="sky-wishes" aria-hidden="true">{['More laughter','New places','Good health','Sound sleep','Big wins','Calm days'].map((s,n)=><span key={s} style={{animationDelay:n*5+'s'}}>{s}</span>)}</div>
     <div aria-live="polite"><p className={'line-'+i} key={i}>{lines[i]}</p></div>
   </div>;
 }

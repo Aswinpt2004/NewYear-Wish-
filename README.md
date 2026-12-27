@@ -1,4 +1,4 @@
-# NewYear-Wish-
+# MY NEW YEAR GARDEN
 
 A two-player 3D New Year garden: a live countdown to midnight, a twelve-candle cake, fireworks that spell the year, and private wishes, photos and a letter.
 
@@ -17,7 +17,7 @@ npm run build
 npm start
 ```
 
-Use `npm run dev` for local development. Setup preserves configured secrets and existing personal files. The local preview on this computer allows direct character selection. For a second device on the same trusted network, open the host computer's LAN address on port 3000. Use the private code for that character from `.env`. Use HTTPS for real remote access and microphone support.
+Use `npm run dev` for local development. Setup preserves configured secrets and existing personal files. Anyone who opens the link picks a character; there are no codes or passwords. For a second device on the same trusted network, open the host computer's LAN address on port 3000. Use HTTPS for real remote access and microphone support.
 
 To welcome a different year, change `NEW_YEAR` in `shared/newyear.ts` and the title in `index.html`.
 
@@ -32,7 +32,8 @@ The personal starter files `server/templates/newyear.json`, `server/templates/ne
 - Approach the cake together. Either player can light the 12 candles, one for each month. Music plays unless muted or paused. Kunjii makes a wish and blows out the candles, then both select **Cut together**. Share a slice in each direction. The ceremony is persistent.
 - To replay the celebration, either player can choose **Settings → Reset New Year → Reset for both**. Both characters return to the entrance. The cake, balloons, gift boxes, gifts, wishes and finale start over. Offline devices catch up when they rejoin. Chat, photos, settings and anniversary progress stay intact.
 - Walk around the table and through the arch to the lake. Each player sits, then either starts the 42-second fireworks show. It can be replayed from the bench.
-- Lunch waits on the table to the left of the cake, across from the letter. Walk up and press E to sit down to mandi rice and chicken curry, alone or together. The plate empties over eight bites (`shared/lunch.ts`); then have some more or stand up.
+- Death by Chocolate waits on its own table to the left of the path to the lake. Stand there together and press E to feed the other a spoonful. Either can go first, the bowl empties over eight shared spoonfuls, then it can be filled again.
+- Lunch waits on the table to the left of the cake, across from the letter. Walk up and press E to sit down to mandi rice, chicken curry and pazham pori, alone or together. The plate empties over eight bites (`shared/lunch.ts`); then have some more or stand up.
 - End the day lying in the flowers under the paper lanterns, to the left of the bench. Press E to lie down, alone or together, then select **Say good night**. You share one pair of earphones, and once both of you have an earbud, "Theeraa Theeraa" fades in slowly, in step on both devices. It plays in the background from YouTube (`NIGHT_SONG` in `shared/rest.ts`), so it needs internet access. If the browser blocks it, a small video appears; tap it once and it hides again. A lullaby plays until then. The lanterns go out, a shooting star passes and tonight's note appears. **Wake up in the garden** works at any time.
 - Use the speech bubble for shared chat. Voice is opt-in on both devices. It needs localhost or HTTPS, permission and a browser that supports WebRTC.
 
@@ -62,11 +63,9 @@ DATA_DIR=/data
 PUBLIC_URL=https://your-private-garden.example
 COOKIE_SECURE=true
 SESSION_SECRET=<new long random secret, at least 32 characters>
-ASWIN_ACCESS_CODE=<unique random role code>
-KUNJII_ACCESS_CODE=<different random role code>
 ```
 
-Use the actual HTTPS origin without a subpath. Never put codes in URLs or VITE_ variables. Share only the intended character code privately. Production, proxied and remote logins require codes. Signed server-registered sessions last up to 30 days. Sign out using **Leave the garden** on shared devices. Rotating a role code and restarting invalidates that role's old remote grant. Change SESSION_SECRET and restart to invalidate all sessions.
+Use the actual HTTPS origin without a subpath. **Anyone with the link can enter as either character, including opening the letter, photos and chat, so share the link only with each other.** Signed server-registered sessions last up to 30 days. Sign out using **Leave the garden** on shared devices. Change SESSION_SECRET and restart to invalidate all sessions.
 
 The opening artwork, greeting, names and frontend code are visible to visitors. Personal media, chat, New Year configuration and the letter use authenticated routes. Protect the entire host with an additional access gate if the greeting itself must also be hidden. Never serve the project root, development server, or data folder as a public directory. Copy the private JSON files and needed media separately to the volume. Do not commit personal content or bake it into a container. Stop the server or use a SQLite-aware backup before copying live databases.
 
@@ -76,14 +75,12 @@ The optional voice feature uses STUN when enabled. Restrictive networks may need
 
 `vercel.json` enables the Express framework preset and Fluid compute, so the whole Node server runs as one Vercel Function that also accepts Socket.IO WebSocket upgrades. The Vite build writes the site to `public/`, which Vercel serves from its CDN.
 
-Connect **Upstash for Redis** from the Vercel Marketplace. The integration adds `REDIS_URL` (and its `KV_*` aliases) to the project, and the server switches to the shared mode automatically. Store the world, chat, sessions, login grants and presence as Redis keys under a prefix chosen per Vercel environment, so Preview and Production never share a garden. Set `REDIS_KEY_PREFIX` to choose another prefix. Do not use the Upstash REST variables (`KV_REST_API_*`) in client code; the server uses the TLS `REDIS_URL` connection and its Lua scripts.
+Connect **Upstash for Redis** from the Vercel Marketplace. The integration adds `REDIS_URL` (and its `KV_*` aliases) to the project, and the server switches to the shared mode automatically. Store the world, chat, sessions and presence as Redis keys under a prefix chosen per Vercel environment, so Preview and Production never share a garden. Set `REDIS_KEY_PREFIX` to choose another prefix. Do not use the Upstash REST variables (`KV_REST_API_*`) in client code; the server uses the TLS `REDIS_URL` connection and its Lua scripts.
 
 Set these variables in **Vercel → Project → Settings → Environment Variables** for the environments you deploy, and never prefix them with `NEXT_PUBLIC_` or `VITE_`:
 
 ```dotenv
 SESSION_SECRET=<new long random secret, at least 32 characters>
-ASWIN_ACCESS_CODE=<unique random role code>
-KUNJII_ACCESS_CODE=<different random role code>
 PUBLIC_URL=https://<your-production-domain>   # Production only, no path
 COOKIE_SECURE=true                            # Production and Preview
 SUPABASE_URL=https://<project>.supabase.co    # optional, private photos only

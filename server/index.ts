@@ -19,7 +19,7 @@ try {
       if (health.ok && (await health.json()).ok === true) {
         const home = await fetch(url, options);
         const html = await home.text();
-        if (home.ok && html.includes('<title>Happy New Year')) {
+        if (home.ok && html.includes('<title>MY NEW YEAR GARDEN')) {
           console.log(`The New Year garden is already running. Open ${url}`);
           if (!html.includes('/@vite/client')) console.log('Stop the built game first if you need live development updates.');
           process.exit(0);
@@ -34,7 +34,7 @@ try {
 }
 const server = await createAnniversaryServer(config, http);
 console.log(`Your private anniversary garden is running at http://localhost:${port}`);
-console.log('The New Year garden is at /. The original garden is at /anniversary. Remote access requires a character code.');
+console.log('The New Year garden is at /. The original garden is at /anniversary.');
 let stopping = false;
 const stop = async () => {
   if (stopping) return;

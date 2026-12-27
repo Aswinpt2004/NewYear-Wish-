@@ -64,6 +64,6 @@ export function SharedSong({startAt:measured,volume,onPlaying}:{startAt:number;v
   },[startAt,onPlaying]);
   return <figure className={`shared-song ${notice}`}>
     <div ref={box} inert={notice!=='tap'}/>
-    <figcaption role="status">{notice==='tap'?'Tap the video to start our song.':notice==='failed'?'The song can’t play right now. The lullaby is here instead.':''}</figcaption>
+    <figcaption role="status">{notice==='tap'?'Tap the video to start the song.':notice==='failed'?'The song can’t play right now. The lullaby is here instead.':''}</figcaption>
   </figure>;
 }

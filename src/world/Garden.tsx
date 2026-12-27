@@ -2,6 +2,8 @@ import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo,
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Border, Drapery, PathLight } from './GardenDetails';
+import { DessertTable } from './DessertTable';
+import { DESSERT } from '../../shared/dessert';
 import { NewYearDecor, NEWYEAR_STOPS } from './NewYearDecor';
 import { CENTER, step } from './CakeMotion';
 import { NewYearCake } from './NewYearCake';
@@ -29,7 +31,7 @@ export interface GardenProps {
   onPhoto?:(dataUrl:string)=>void;
   onMove: (position:Vec3,rotation:number,animation:'walk'|'idle') => void;
   onInteract: () => void;
-  onNear: (zone:'cake'|'bench'|'lunch'|'rest'|'letter'|'memory'|'gifts'|'gallery'|'reasons'|null,memoryIndex?:number) => void;
+  onNear: (zone:'cake'|'bench'|'lunch'|'rest'|'letter'|'memory'|'gifts'|'gallery'|'reasons'|'dessert'|null,memoryIndex?:number) => void;
   onReady?: () => void;
   socket?: Socket | null;
   onPlay?: () => void;
@@ -118,7 +120,7 @@ function pairCenter(world:WorldState,newyear:boolean,clearance:number){
 const PAIR_CLEARANCE={hug:1.95,dance:2.15} as const;
 // Sharing cake happens at the front edge of the table, by the slice they cut:
 // the feeder (left, facing right) can reach the stand, both bodies clear the drape.
-const FEED_Z=1.66,FEED_GAP=.36;
+const FEED_Z=1.66,FEED_GAP=.36,DESSERT_FEED_Z=.86;
 
 function WalkAndCamera(props: GardenProps & { serverTime:React.MutableRefObject<number>; time:React.MutableRefObject<number>; groups:React.MutableRefObject<Partial<Record<Role,THREE.Group>>>; onWalking:(role:Role,moving:boolean)=>void }) {
   const { camera, gl } = useThree();
@@ -210,7 +212,7 @@ function WalkAndCamera(props: GardenProps & { serverTime:React.MutableRefObject<
         }
         if(props.newyear&&interaction?.kind==='feed'){
           const side=r===interaction.from?-1:1;
-          tmpVec.set(side*FEED_GAP,0,FEED_Z);facing=-side*Math.PI/2;
+          tmpVec.set(side*FEED_GAP,0,FEED_Z);if(interaction.dessert)tmpVec.set(DESSERT[0]+side*FEED_GAP,0,DESSERT[2]+DESSERT_FEED_Z);facing=-side*Math.PI/2;
         }
         g.position.lerp(tmpVec,1-Math.exp(-delta*(clock.elapsedTime<settling.current[r]?4:10)));g.rotation.y=angularLerp(g.rotation.y,facing,1-Math.exp(-delta*9));}
       if(props.newyear&&p.animation==='sit')g.position.z=-12.08;
@@ -277,7 +279,7 @@ function WalkAndCamera(props: GardenProps & { serverTime:React.MutableRefObject<
     }
     else if(props.newyear&&interaction?.kind==='feed'){
       const back=Math.max(1,.95*gl.domElement.height/gl.domElement.width);
-      targetDestination.set(0,1.3,FEED_Z-.12);
+      if(interaction.dessert)targetDestination.set(DESSERT[0],1.3,DESSERT[2]+DESSERT_FEED_Z-.12);else targetDestination.set(0,1.3,FEED_Z-.12);
       cameraDestination.copy(targetDestination).add(tmpVec.set(.37,.65,1.78*back));
     }
     else if(cinematic&&!props.reducedMotion&&world?.ceremony.startAt){const age=(now-world.ceremony.startAt)/1000;if(age<4.5){cameraDestination.set(4.4,3.1,6);targetDestination.set(0,1.05,0);}else if(age<7.5){cameraDestination.set(2.5,2.45,3.3);targetDestination.set(0,1.15,.3);}else{cameraDestination.set(-5.7,4.1,6.3);targetDestination.set(0,1.3,-.5);}}
@@ -360,11 +362,11 @@ function World(props:GardenProps) {
     {props.newyear?<Orchard quality={props.quality} still={props.reducedMotion}/>:<><Trees quality={props.quality} reducedMotion={props.reducedMotion}/><Planting quality={props.quality}/></>}
     <StringLights halos={props.newyear||props.quality!=='low'}/>
     {props.newyear?<><NewYearDecor/><Border quality={props.quality}/><PathLight/></>:<><Arch/><MemoryWalk/></>}
-    <CakeTable world={props.world} serverTime={serverTime} newyearCake={props.newyear?<><Drapery/><NewYearCake ceremony={props.world?.ceremony} serverTime={serverTime} reducedMotion={props.reducedMotion} fed={props.world?.fed} feeding={props.world?.interaction?.kind==='feed'?props.world.interaction:null}/></>:null}/>
-    {props.newyear?<><Furniture/><LunchTable seated={!!key&&props.world?.players[key].animation==='eat'} meals={props.world?.lunch} serverTime={serverTime} reducedMotion={props.reducedMotion} quality={props.quality}/><Stargazing world={props.world} role={key} serverTime={serverTime} reducedMotion={props.reducedMotion} quality={props.quality}/></>:<Bench/>}<LetterTable newyear={props.newyear}/>
+    <CakeTable world={props.world} serverTime={serverTime} newyearCake={props.newyear?<><Drapery/><NewYearCake ceremony={props.world?.ceremony} serverTime={serverTime} reducedMotion={props.reducedMotion} fed={props.world?.fed} feeding={props.world?.interaction?.kind==='feed'&&!props.world.interaction.dessert?props.world.interaction:null}/></>:null}/>
+    {props.newyear?<><Furniture/><DessertTable eaten={props.world?.spoonfuls??0} sharing={props.world?.interaction} serverTime={serverTime}/><LunchTable seated={!!key&&props.world?.players[key].animation==='eat'} meals={props.world?.lunch} serverTime={serverTime} reducedMotion={props.reducedMotion} quality={props.quality}/><Stargazing world={props.world} role={key} serverTime={serverTime} reducedMotion={props.reducedMotion} quality={props.quality}/></>:<Bench/>}<LetterTable newyear={props.newyear}/>
     {!props.newyear&&[[-4.1,0,2.7],[4.1,0,2.7],[-3.8,0,-3],[3.8,0,-3],[-1.7,0,7],[1.7,0,7]].map((p,i)=><Lantern key={i} position={p as Vec3} light={props.quality!=='low'&&i<2}/>)}
     <Atmosphere newyear={props.newyear} quality={props.quality} reducedMotion={props.reducedMotion} world={props.world} serverTime={serverTime}/>
-    {props.entered&&props.world&&ROLES.filter(r=>props.world!.players[r].online).map(r=>{const p=props.world!.players[r];let animation:Animation=p.animation;if(r===key&&walking[r]&&p.animation!=='hold')animation='walk';return <PlayerFigure key={r+props.world!.createdAt} player={p} register={setGroup}><Avatar role={r} posing={posing} newyear={props.newyear} reducedMotion={props.reducedMotion} animation={animation} moving={walking[r]} time={animationTime} mealAt={props.world!.lunch?.[r]} asleep={p.animation==='rest'&&!!props.world!.goodnight?.[r]&&props.world!.serverNow>props.world!.goodnight[r]!+2500} serverTime={serverTime} wishing={props.newyear&&byCandles(props.world)?props.world!.ceremony.phase:undefined} label={!ceremonyActive&&!(props.newyear&&byCandles(props.world))&&!props.world?.interaction&&p.animation!=='eat'&&p.animation!=='rest'&&distance(props.world!.players.Aswin.position,props.world!.players.Kunjii.position)>1.15} holdSide={props.world?.interaction?.from===r?'right':'left'} feeding={props.world?.interaction?.from===r} piece={Math.max(0,props.world!.fed.indexOf(r))}/></PlayerFigure>;})}
+    {props.entered&&props.world&&ROLES.filter(r=>props.world!.players[r].online).map(r=>{const p=props.world!.players[r];let animation:Animation=p.animation;if(r===key&&walking[r]&&p.animation!=='hold')animation='walk';return <PlayerFigure key={r+props.world!.createdAt} player={p} register={setGroup}><Avatar role={r} posing={posing} newyear={props.newyear} reducedMotion={props.reducedMotion} animation={animation} moving={walking[r]} time={animationTime} mealAt={props.world!.lunch?.[r]} asleep={p.animation==='rest'&&!!props.world!.goodnight?.[r]&&props.world!.serverNow>props.world!.goodnight[r]!+2500} serverTime={serverTime} wishing={props.newyear&&byCandles(props.world)?props.world!.ceremony.phase:undefined} label={!ceremonyActive&&!(props.newyear&&byCandles(props.world))&&!props.world?.interaction&&p.animation!=='eat'&&p.animation!=='rest'&&distance(props.world!.players.Aswin.position,props.world!.players.Kunjii.position)>1.15} holdSide={props.world?.interaction?.from===r?'right':'left'} dessert={props.world?.interaction?.dessert?props.world.spoonfuls??1:0} feeding={props.world?.interaction?.from===r} piece={Math.max(0,props.world!.fed.indexOf(r))}/></PlayerFigure>;})}
     <WalkAndCamera key={props.world?.createdAt} {...props} serverTime={serverTime} time={animationTime} groups={groups} onWalking={updateWalking}/>
     {props.newyear&&<Suspense fallback={null}><PhysicsWorld groups={groups} socket={props.socket} role={props.role} reducedMotion={props.reducedMotion} popped={props.world?.popped} unwrapped={props.world?.unwrapped} round={props.world?.createdAt} active={props.entered&&props.controlsEnabled!==false} onNear={props.onNearProp} onTap={props.onTapProp}/></Suspense>}
     {props.newyear&&props.entered&&props.world&&props.onPhoto&&<GardenPhoto groups={groups} world={props.world} serverTime={serverTime} onPhoto={props.onPhoto}/>} 

@@ -25,8 +25,8 @@ async function fixture(dev = false) {
   let server = await createAnniversaryServer(config);
   let url = `http://127.0.0.1:${await server.listen()}`;
   const sockets: Socket[] = [];
-  async function login(role: Role | 'Visitor', cookie = '', code?: string) {
-    const response = await fetch(`${url}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify({ role, code }) });
+  async function login(role: Role | 'Visitor', cookie = '') {
+    const response = await fetch(`${url}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify({ role }) });
     return { response, cookie: response.headers.get('set-cookie')?.split(';')[0] ?? '' };
   }
   async function connect(cookie: string, mode?: 'newyear' | 'anniversary') {
@@ -421,7 +421,7 @@ test('private newyear content and letter reload from disk, recordings accept ran
     };
     await writeFile(join(f.config.dataDir, 'newyear.json'), JSON.stringify(sampleContent));
     await writeFile(join(f.config.dataDir, 'newyear-letter.json'), JSON.stringify({
-      salutation: 'Dear Test,', paragraphs: ['This is made-up test text.'], signature: 'With endless love,\nYour Aswin.', ready: true,
+      salutation: 'Dear Test,', paragraphs: ['This is made-up test text.'], signature: 'Wishing you well,\nAswin', ready: true,
     }));
     const a = await f.login('Aswin'), b = await f.login('Kunjii');
     for (const api of ['newyear', 'newyear/letter', 'ice']) {
@@ -437,7 +437,7 @@ test('private newyear content and letter reload from disk, recordings accept ran
     assert.deepEqual(await (await content()).json(), data);
     assert.equal((await fetch(f.url + '/api/newyear/letter', { headers: { Cookie: a.cookie } })).status, 403);
     const letter = await fetch(f.url + '/api/newyear/letter', { headers: { Cookie: b.cookie } });
-    assert.equal((await letter.json() as NewYearLetter).signature, 'With endless love,\nYour Aswin.');
+    assert.equal((await letter.json() as NewYearLetter).signature, 'Wishing you well,\nAswin');
     await mkdir(join(f.config.dataDir, 'photos'), { recursive: true });
     await writeFile(join(f.config.dataDir, 'photos', 'hello.mp3'), 'private recording');
     const recording = await fetch(f.url + '/api/photos/hello.mp3', { headers: { Cookie: b.cookie, Range: 'bytes=0-6' } });
@@ -527,32 +527,32 @@ test('missing private files load from the Supabase bucket only for signed-in pla
   } finally { storage.close(); await f.cleanup(); }
 });
 
-test('remote and proxied clients need the selected character code, including on existing signed sessions', async () => {
+test('remote and proxied clients choose a character without a code', async () => {
   const f = await fixture();
   try {
-    const local = await f.login('Aswin');
-    const forwarded = { 'X-Forwarded-For': '192.0.2.1', Cookie: local.cookie };
-    const status = await fetch(f.url + '/api/session', { headers: forwarded });
-    assert.deepEqual(await status.json(), { ok: false, requiresCode: true });
-    assert.equal((await fetch(f.url + '/api/newyear', { headers: forwarded })).status, 401);
+    // The personal templates are not committed; this test runs on made-up content.
+    const frame = { caption: 'A made-up memory', text: 'Only for the test suite.', photo: 'test-photo.jpg' };
+    const sampleContent = {
+      music: '',
+      reasons: Array.from({ length: 12 }, (_, index) => `Made-up reason ${index + 1}`),
+      gallery: [frame],
+      eggs: Array.from({ length: 6 }, (_, index) => ({ title: `Note ${index + 1}`, text: `Made-up garden note ${index + 1}` })),
+      gifts: { lockFinal: true, memories: [frame], message: 'A made-up gift message.', recording: '', secret: 'A made-up secret.' },
+    };
+    await writeFile(join(f.config.dataDir, 'newyear.json'), JSON.stringify(sampleContent));
     f.config.publicUrl = 'https://garden.example';
-    assert.equal((await f.login('Aswin')).response.status, 403);
-    const codes = { Aswin: randomBytes(24).toString('hex'), Kunjii: randomBytes(24).toString('hex') };
-    f.config.accessCodes = codes;
-    await assert.rejects(f.connect(local.cookie, 'newyear'), /Choose your character/);
-    assert.equal((await f.login('Aswin', '', codes.Kunjii)).response.status, 403);
-    const a = await f.login('Aswin', '', codes.Aswin);
+    const a = await f.login('Aswin'), b = await f.login('Kunjii');
     assert.equal(a.response.status, 200);
-    assert.equal((await f.login('Kunjii', a.cookie)).response.status, 403);
-    const b = await f.login('Kunjii', '', codes.Kunjii);
     assert.equal(b.response.status, 200);
+    const forwarded = { 'X-Forwarded-For': '192.0.2.1', Cookie: b.cookie };
+    assert.deepEqual(await (await fetch(f.url + '/api/session', { headers: forwarded })).json(), { ok: true, role: 'Kunjii' });
+    assert.equal((await fetch(f.url + '/api/newyear', { headers: forwarded })).status, 200);
+    assert.equal((await fetch(f.url + '/api/newyear')).status, 401);
     await f.connect(b.cookie, 'newyear');
     f.config.turn = { urls: ['turn:turn.example'], username: 'test', credential: 'temporary' };
     const ice = await fetch(f.url + '/api/ice', { headers: { Cookie: b.cookie } });
     assert.equal(ice.headers.get('cache-control'), 'no-store');
     assert.deepEqual((await ice.json() as { iceServers: unknown[] }).iceServers[1], f.config.turn);
-    f.config.accessCodes.Aswin = randomBytes(24).toString('hex');
-    assert.equal((await fetch(f.url + '/api/newyear', { headers: { Cookie: a.cookie } })).status, 401);
   } finally { await f.cleanup(); }
 });
 
@@ -754,5 +754,35 @@ test('restarting the New Year garden resets both players once, preserves chat an
     await left;
     const original = await f.connect((await f.login('Aswin')).cookie, 'anniversary');
     assert.equal((await action(original, { type: 'reset', createdAt: anniversary.createdAt })).ok, false);
+  } finally { await f.cleanup(); }
+});
+
+test('the dessert is fed to each other, needs both at the table, empties, refills and persists', async () => {
+  const f = await fixture();
+  try {
+    const { aswin: a, kunjii: b } = await newyearPair(f);
+    const world = f.server.newyearWorld, near = () => { world.state.players.Aswin.position = [-6.6, 0, -4]; world.state.players.Kunjii.position = [-5.4, 0, -4]; };
+    assert.equal((await action(a, { type: 'dessert' })).ok, false);
+    near(); world.state.players.Kunjii.position = [2, 0, 5];
+    assert.equal((await action(a, { type: 'dessert' })).ok, false);
+    near();
+    const seen = next<WorldState>(b, 'world', s => !!s.interaction?.dessert);
+    assert.equal((await action(a, { type: 'dessert' })).ok, true);
+    const shared = await seen;
+    assert.equal(shared.interaction?.from, 'Aswin'); assert.equal(shared.spoonfuls, 1);
+    assert.equal((await action(b, { type: 'dessert' })).ok, false);
+    assert.deepEqual(world.state.fed, []);
+    for (let i = 1; i < 8; i++) {
+      world.tick(Date.now() + 5500);
+      assert.equal(world.state.interaction, null);
+      assert.equal((await action(i % 2 ? b : a, { type: 'dessert' })).ok, true);
+    }
+    world.tick(Date.now() + 5500);
+    assert.equal(world.state.spoonfuls, 8);
+    await f.restart();
+    assert.equal(f.server.newyearWorld.state.spoonfuls, 8);
+    f.server.newyearWorld.state.players.Aswin.online = true;
+    assert.equal(f.server.newyearWorld.action('Aswin', { type: 'dessert' }).ok, true);
+    assert.equal(f.server.newyearWorld.state.spoonfuls, 0);
   } finally { await f.cleanup(); }
 });

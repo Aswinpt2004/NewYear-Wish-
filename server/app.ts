@@ -9,7 +9,7 @@ import type { Socket } from 'socket.io';
 import { Server } from 'socket.io';
 import type { Role, ActionResult, ChatMessage, GardenMode, PropPose, WorldState } from '../shared/types.js';
 import { ROLES, parsePropPoses, partnerOf } from '../shared/types.js';
-import { createSession, encodeSession, equalSecret, isRole, readSession, requiresCode, roleGrant, sessionCookie } from './auth.js';
+import { createSession, encodeSession, isRole, readSession, sessionCookie } from './auth.js';
 import { newyearContent, newyearLetter, goodnightNote, seedNewYear } from './newyear.js';
 import { fetchMissing } from './cloud.js';
 import type { Session } from './auth.js';
@@ -146,20 +146,18 @@ export async function createAnniversaryServer(config: ServerConfig, http = creat
     // Serverless instances without Redis keep their database in /tmp, so a signed
     // session from another (or a recycled) instance is trusted on its signature alone.
     if (!config.serverless && !local!.store.sessionActive(session)) return null;
-    if (requiresCode(request, config) && (!session.grant || session.grant !== roleGrant(session.role, config))) return null;
     return session;
   };
   const verifyClusterSession = async (request: IncomingMessage): Promise<Session | null> => {
     const session = readSession(request.headers, config.sessionSecret);
     if (!session) return null;
     if (!(await cluster!.sessionActive(session))) return null;
-    if (requiresCode(request, config) && (!session.grant || session.grant !== roleGrant(session.role, config))) return null;
     return session;
   };
   app.get('/api/health', (_request, response) => response.json({ ok: true, storage: cluster ? 'redis' : 'local' }));
   app.get('/api/session', async (request, response) => {
     const session = cluster ? await verifyClusterSession(request) : verifyLocalSession(request);
-    response.json({ ok: !!session, role: session?.role, requiresCode: requiresCode(request, config) });
+    response.json({ ok: !!session, role: session?.role });
   });
   app.post('/api/login', async (request, response) => {
     const key = request.socket.remoteAddress ?? 'unknown';
@@ -176,31 +174,18 @@ export async function createAnniversaryServer(config: ServerConfig, http = creat
       loginLimits.set(key, limit);
       failedAttempt = () => { limit.count++; loginLimits.set(key, limit); };
     }
-    const { role, code } = request.body ?? {};
+    const { role } = request.body ?? {};
     if (!isRole(role)) {
       failedAttempt();
       response.status(400).json({ ok: false, error: 'Choose Aswin or Kunjii to enter the garden.' }); return;
     }
     const previous = cluster ? await verifyClusterSession(request) : verifyLocalSession(request);
-    const remote = requiresCode(request, config);
-    const grant = roleGrant(role, config);
-    if (remote && previous?.role !== role) {
-      if (!grant) {
-        failedAttempt();
-        response.status(403).json({ ok: false, requiresCode: true, error: 'Remote entry needs a separate private access code for each character on the server.' }); return;
-      }
-      if (typeof code !== 'string' || !equalSecret(code, config.accessCodes![role]!)) {
-        failedAttempt();
-        response.status(403).json({ ok: false, requiresCode: true, error: 'Enter the private code for this character.' }); return;
-      }
-    }
     if (cluster) await cluster.redis.clearLimit('login:' + key); else loginLimits.delete(key);
     const occupiedSid = cluster ? (await cluster.readPresence(role))?.sid : local!.active.get(role)?.session.sid;
     if (occupiedSid && occupiedSid !== previous?.sid) {
       response.status(409).json({ ok: false, error: `${role} is already here on another device. Choose the other character.` }); return;
     }
     const session = createSession(role, previous);
-    if (remote) session.grant = grant;
     if (previous && previous.role !== role) {
       if (cluster) {
         await cluster.revokeSession(previous.sid);

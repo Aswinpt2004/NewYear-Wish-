@@ -35,7 +35,7 @@ export function GoodNight({role,note,elapsed,wake}:{role:Role;note:string;elapse
   return <div className={`good-night ${dark?'is-dark':''}`}>
     <div aria-live="polite">
       {age>=NIGHT.note&&age<NIGHT.noteEnds+2&&note&&<p className={`night-note ${age>=NIGHT.noteEnds?'is-gone':''}`}>{note}</p>}
-      {end&&<><h2>Good night, {role}.</h2><p className="night-end">See you in tonight’s dream.</p></>}
+      {end&&<><h2>Good night, {role}.</h2><p className="night-end">The garden will be here tomorrow.</p></>}
     </div>
     <button className={end?'is-ready':''} onClick={wake}><Sunrise size={17}/> Wake up in the garden</button>
   </div>;

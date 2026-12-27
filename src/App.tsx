@@ -33,13 +33,12 @@ class SceneBoundary extends Component<{ children: ReactNode; onError: () => void
 function EntryChoice({ person }: { person: Role }) {
   return <>
     <span className={`portrait ${person.toLowerCase()}`}>{person[0]}</span><strong>{person}</strong>
-    <small>{person === 'Aswin' ? 'Here for my favourite person.' : 'Right where I belong.'}</small>
+    <small>{newyear ? person === 'Aswin' ? 'Keeper of the lanterns.' : 'The garden is all yours.' : person === 'Aswin' ? 'Here for my favourite person.' : 'Right where I belong.'}</small>
   </>;
 }
 
 export default function App() {
   const room = useWorld(newyear);
-  const [code,setCode] = useState('');
   const [unsealed,setUnsealed] = useState(false);
   const [photo,setPhoto] = useState('');
   const [nearProp,setNearProp] = useState<NearProp | null>(null);
@@ -87,7 +86,7 @@ export default function App() {
   const nightElapsed = nightAt ? now + room.offset.current - nightAt : -1;
   const [songPlaying, setSongPlaying] = useState(false);
   const night = useNight(newyear && mine?.animation === 'rest', world?.songAt, room.offset);
-  const close = () => { setCode(''); setPanel(null); };
+  const close = () => { setPanel(null); };
   const resetNewYear = async () => {
     if (!world || resetting) return;
     setResetting(true);
@@ -115,7 +114,6 @@ export default function App() {
   useEffect(() => {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', newyear && !entered ? '#0a0f2c' : '#17112e');
   }, [entered]);
-  const codeNeeded = room.requiresCode && room.returning !== selectedRole;
   const savePhoto = useCallback((url:string)=>{
     setPhoto(url);
     room.setNotice(url?'Your photo is ready. Tap the thumbnail to save it.':'The photo could not be taken. Try again.');
@@ -203,7 +201,7 @@ export default function App() {
 
   const startAudio = async () => { try { await audioManager.start(); setPlaying(true); } catch { room.setNotice('Music is unavailable in this browser. You can still explore together.'); } };
   const enter = () => { setPanel('login'); void startAudio(); };
-  const chooseCharacter = async (person: Role) => { if (joining || connection === 'connecting') return; setSelectedRole(person); setJoining(true); void startAudio(); await room.login(person,code.trim()); setCode(''); setJoining(false); };
+  const chooseCharacter = async (person: Role) => { if (joining || connection === 'connecting') return; setSelectedRole(person); setJoining(true); void startAudio(); await room.login(person); setJoining(false); };
   const onNear = useCallback((next: Zone, index?: number) => { setZone(next); if (index !== undefined) setNearMemory(index); }, []);
   const inspectMemory = async (index: number) => { const result = await room.action({ type: 'memory', index }); if (result.ok) { setOpenMemory(index); setPanel('memory'); } };
   const interact = () => {
@@ -215,6 +213,7 @@ export default function App() {
     else if (newyear && (zone==='rest' || mine?.animation==='rest')) void room.action({ type: mine?.animation==='rest' ? 'stand' : 'rest' });
     else if (newyear && (zone==='lunch' || mine?.animation==='eat')) void room.action({ type: mine?.animation==='eat' ? 'stand' : 'eat' });
     else if (newyear && (zone==='gifts'||zone==='gallery'||zone==='reasons')) setPanel(zone);
+    else if (newyear && zone==='dessert') void room.action({ type: 'dessert' });
     else if (zone === 'cake' && !cakeComplete) void room.action({ type: 'ready' });
     else if (zone === 'memory') void inspectMemory(nearMemory);
     else if (zone === 'letter') { if (role === 'Kunjii') setPanel('letter'); else room.setNotice('This letter is waiting for Kunjii.'); }
@@ -276,7 +275,7 @@ export default function App() {
       {showReconnecting && <div className="connection-banner" role="status"><span className="loading-ring small"/><div><strong>Finding our way back…</strong><p>Your place and our story are safe.</p>{room.error && <small>{room.error}</small>}{connection === 'error' && <button className="text-button" onClick={async () => { await leave(); setPanel('login'); }}>Choose your character</button>}</div></div>}
       {newyear && world?.ceremony.phase === 'countdown' && elapsed<3000 && <div className="cake-count" aria-live="polite">{elapsed<0?'Together':3-Math.floor(elapsed/1000)}</div>}
       {!newyear && world?.ceremony.phase === 'countdown' && <div className="cinematic-overlay"><span className="eyebrow">ONE MOMENT. BOTH OF US.</span><h2 className="countdown">{elapsed < 0 ? 'Together' : elapsed < 3000 ? Math.max(1, 3 - Math.floor(elapsed / 1000)) : newyear?'Together!':'Make a wish'}</h2><p>{newyear?'Time to cut the cake.':'Ready for another beautiful year?'}</p></div>}
-      {world?.ceremony.phase === 'cut' && (!newyear||elapsed>=9090) && <div className="cinematic-overlay celebration"><span className="eyebrow">ASWIN × KUNJII</span><h2>{newyear?'Happy New Year, Kunjii!':'Happy Anniversary.'}</h2><p>{newyear?'A brand new year, and all of it with you.':'Two years. And I’d choose you all over again.'}</p></div>}
+      {world?.ceremony.phase === 'cut' && (!newyear||elapsed>=9090) && <div className="cinematic-overlay celebration"><span className="eyebrow">ASWIN × KUNJII</span><h2>{newyear?'Happy New Year, Kunjii!':'Happy Anniversary.'}</h2><p>{newyear?'May it be a good one.':'Two years. And I’d choose you all over again.'}</p></div>}
       {!newyear && world?.interaction?.kind === 'feed' && <div className="moment-caption">Distance can’t stop us from sharing this moment.</div>}
       {!newyear && world?.interaction?.kind === 'hug' && <div className="moment-caption">Right here. With you.</div>}
       {newyear && world && <TreatReveal world={world}/>}
@@ -314,16 +313,11 @@ export default function App() {
     {panel === 'login' && <Dialog title="Choose your character." onClose={close} className="login-panel">
       {!newyear && <p className="panel-intro">The world can wait. Pick your character and come into our garden.</p>}
       <div className="role-options" aria-busy={joining || connection === 'connecting'}>
-        {entryRoles.map(person => <button type="button" key={person} className={`role-option ${selectedRole === person ? 'selected' : ''}`} disabled={joining || connection === 'connecting'} onClick={() => { if(room.requiresCode) { setSelectedRole(person); setCode(''); } else void chooseCharacter(person); }}>
+        {entryRoles.map(person => <button type="button" key={person} className={`role-option ${selectedRole === person ? 'selected' : ''}`} disabled={joining || connection === 'connecting'} onClick={() => void chooseCharacter(person)}>
           <EntryChoice person={person}/>
           <span className="selection-dot"><ChevronRight size={12}/></span>
         </button>)}
       </div>
-      {room.requiresCode && <form onSubmit={e=>{e.preventDefault(); void chooseCharacter(selectedRole)}}>
-        {codeNeeded && <><label htmlFor="entry-code" className="field-label">Private code for {selectedRole}</label>
-          <div className="invitation-input"><input id="entry-code" type="password" required autoComplete="current-password" value={code} onChange={e=>setCode(e.target.value)}/></div></>}
-        <button className="primary full" disabled={joining||connection==='connecting'}>Enter as {selectedRole}</button>
-      </form>}
       {(joining || connection === 'connecting') && <p className="panel-intro" role="status">Opening the garden for {selectedRole}…</p>}
       {room.error && <p className="error-text" role="alert">{room.error}</p>}
       {!newyear && <p className="privacy-note"><Heart size={12}/> Two characters. One shared story.</p>}

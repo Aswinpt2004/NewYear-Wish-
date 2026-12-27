@@ -162,6 +162,26 @@ const LunchFurniture=memo(function LunchFurniture(){
   </>;
 });
 
+// Pazham pori: ripe banana slices in a crisp golden batter.
+const PazhamPori=memo(function PazhamPori(){
+  const data=useMemo(()=>{
+    const fritter=new THREE.CapsuleGeometry(.021,.075,6,14),p=fritter.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i),crisp=1+.09*Math.sin(y*210+x*90)*Math.cos(z*260);
+      p.setXYZ(i,x*crisp+y*y*2.2,y,z*.5*crisp);
+    }
+    fritter.rotateX(Math.PI/2).rotateZ(Math.PI/2);fritter.computeVertexNormals();
+    const items:Item[]=[[-.046,.018,0,.1],[0,.018,.004,-.08],[.046,.018,-.003,.12],[-.022,.04,.004,.75],[.026,.041,-.004,.55]]
+      .map(([x,y,z,turn],i)=>({p:[x,y,z],r:[0,turn,0],color:['#e59a2f','#d98322','#eaa63c'][i%3]}));
+    return {fritter,items,dish:lathe([[0,0],[.07,0],[.098,.012],[.102,.016],[.098,.0145],[.07,.005],[0,.005]],40)};
+  },[]);
+  return <group position={[.37,0,.43]}>
+    <SoftShadow y={.002} width={.28} opacity={.5}/>
+    <mesh geometry={data.dish} castShadow receiveShadow><meshStandardMaterial color="#fff6ea" roughness={.24} side={THREE.DoubleSide}/></mesh>
+    <Instanced items={data.items} geometry={data.fritter} color="#fff" roughness={.55}/>
+  </group>;
+});
+
 // One big platter to share, a bowl of curry and the usual sides.
 const Dishes=memo(function Dishes({quality}:{quality:Quality}){
   const data=useMemo(()=>{
@@ -206,6 +226,7 @@ const Dishes=memo(function Dishes({quality}:{quality:Quality}){
       {[[.02,-.06],[-.012,.004],[-.075,-.008],[.05,.066],[.082,-.012],[-.028,.075]].map(([x,z],i)=>
         <mesh key={i} position={[x,.0806,z]} rotation={[-Math.PI/2,0,0]}><circleGeometry args={[.006+.004*(i%3),14]}/><meshStandardMaterial color="#ee8427" roughness={.1}/></mesh>)}
     </group>
+    <PazhamPori/>
     <Instanced items={data.leaves} geometry={data.leaf} color="#fff" roughness={.7} shadows={false}/>
     {([[-.115,-.51,'#fdf6e4'],[.115,-.51,'#c93a22']] as const).map(([x,z,color],i)=><group key={i} position={[x,0,z]}>
       <mesh geometry={data.cup} castShadow><meshStandardMaterial color="#fff3e2" roughness={.25} side={THREE.DoubleSide}/></mesh>

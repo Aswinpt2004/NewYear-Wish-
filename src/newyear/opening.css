@@ -13,8 +13,8 @@
 .newyear.is-welcome .vignette{display:none}
 .newyear.is-welcome .topbar{padding:clamp(20px,4vh,48px) 4.1vw;flex-wrap:nowrap}
 .newyear.is-welcome .music-toggle{border-radius:40px}
-.cover-mark{display:flex;align-items:center;gap:.45em;font:650 clamp(21px,1.85vw,34px)/1 var(--print);font-variation-settings:"SOFT" 70;letter-spacing:-.045em;color:var(--ink)}
-.cover-mark img{width:1.72em;height:auto}
+.cover-mark{display:flex;align-items:center;gap:.45em;font:650 clamp(13px,1.3vw,21px)/1.1 var(--print);letter-spacing:.05em;color:var(--ink)}
+.cover-mark img{width:2.1em;height:auto}
 .newyear.is-welcome .top-actions .icon-button{background:#151d4acc;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-color:#ffe3a04d;color:#fff0cf;font-weight:600}
 .newyear.is-welcome .top-actions .icon-button:hover{background:#26306b;color:var(--berry)}
 .newyear.is-welcome :is(.top-actions,.newyear-cover) button:focus-visible{outline-color:#fff3d6}
@@ -68,13 +68,13 @@ to{opacity:1;transform:translateY(0)}
 .newyear .music-toggle{font-size:11px;padding:0 13px;gap:7px}
 .newyear .top-actions{gap:7px}
 }
-@media(max-width:540px){.cover-mark{font-size:clamp(16px,5.2vw,22px);white-space:nowrap}
+@media(max-width:540px){.cover-mark{font-size:clamp(11px,3.3vw,15px);letter-spacing:.02em;white-space:nowrap}
 .newyear.is-welcome .music-toggle{padding:0 10px}
 }
 @media(max-height:600px)and (not (max-aspect-ratio:11/10)){.newyear.is-welcome .topbar{padding:10px 3%}
 .chapter-mark{font-size:22px}
 .chapter-mark svg{width:28px}
-.cover-mark{font-size:18px}
+.cover-mark{font-size:15px}
 }
 .dust,.preparing{position:absolute;inset:0;overflow:hidden}
 .preparing{display:flex;align-items:center;justify-content:center;flex-direction:column;background:#0a0f2c;z-index:5;font:400 23px var(--serif);text-align:center;padding:20px}
