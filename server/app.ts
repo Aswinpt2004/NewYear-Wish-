@@ -9,7 +9,7 @@ import type { Socket } from 'socket.io';
 import { Server } from 'socket.io';
 import type { Role, ActionResult, ChatMessage, GardenMode, PropPose } from '../shared/types.js';
 import { parsePropPoses, partnerOf } from '../shared/types.js';
-import { createSession, encodeSession, equalSecret, isRole, readSession, requiresCode, roleGrant, sessionCookie } from './auth.js';
+import { createSession, encodeSession, isRole, readSession, sessionCookie } from './auth.js';
 import { newyearContent, newyearLetter, goodnightNote, seedNewYear } from './newyear.js';
 import { fetchMissing } from './cloud.js';
 import type { Session } from './auth.js';
@@ -86,13 +86,12 @@ export async function createAnniversaryServer(config: ServerConfig, http = creat
     // Serverless instances keep their database in /tmp, so a signed session from
     // another (or a recycled) instance is trusted on its signature alone.
     if (!config.serverless && !store.sessionActive(session)) return null;
-    if (requiresCode(request, config) && (!session.grant || session.grant !== roleGrant(session.role, config))) return null;
     return session;
   };
   app.get('/api/health', (_request, response) => response.json({ ok: true }));
   app.get('/api/session', (request, response) => {
     const session = verifiedSession(request);
-    response.json({ ok: !!session, role: session?.role, requiresCode: requiresCode(request, config) });
+    response.json({ ok: !!session, role: session?.role });
   });
   app.post('/api/login', (request, response) => {
     const key = request.socket.remoteAddress ?? 'unknown';
@@ -100,30 +99,18 @@ export async function createAnniversaryServer(config: ServerConfig, http = creat
     for (const [ip, limit] of loginLimits) if (limit.until < now) loginLimits.delete(ip);
     const limit = loginLimits.get(key) ?? { count: 0, until: now + 10 * 60 * 1000 };
     if (limit.count >= 12) { response.status(429).json({ ok: false, error: 'Too many attempts. Try again in a few minutes.' }); return; }
-    const { role, code } = request.body ?? {};
+    const { role } = request.body ?? {};
     if (!isRole(role)) {
       limit.count++; loginLimits.set(key, limit);
       response.status(400).json({ ok: false, error: 'Choose Aswin or Kunjii to enter the garden.' }); return;
     }
     const previous = verifiedSession(request);
-    const remote = requiresCode(request, config);
-    const grant = roleGrant(role, config);
-    if (remote && previous?.role !== role) {
-      if (!grant) {
-        response.status(403).json({ ok: false, requiresCode: true, error: 'Remote entry needs a separate private access code for each character on the server.' }); return;
-      }
-      if (typeof code !== 'string' || !equalSecret(code, config.accessCodes![role]!)) {
-        limit.count++; loginLimits.set(key, limit);
-        response.status(403).json({ ok: false, requiresCode: true, error: 'Enter the private code for this character.' }); return;
-      }
-    }
     loginLimits.delete(key);
     const occupied = active.get(role);
     if (occupied && occupied.session.sid !== previous?.sid) {
       response.status(409).json({ ok: false, error: `${role} is already here on another device. Choose the other character.` }); return;
     }
     const session = createSession(role, previous);
-    if (remote) session.grant = grant;
     if (previous && previous.role !== role) {
       store.revokeSession(previous.sid);
       const old = active.get(previous.role);

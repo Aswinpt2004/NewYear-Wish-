@@ -19,7 +19,7 @@ export type Action = { type: 'ready' | 'wave' | 'sit' | 'eat' | 'rest' | 'goodni
   | { type: 'reset'; createdAt: number }
   | { type: 'memory' | 'pop' | 'unwrap'; index: number };
 export interface ActionResult { ok: boolean; error?: string; }
-export interface AuthResult { ok: boolean; role?: Role; error?: string; requiresCode?: boolean; }
+export interface AuthResult { ok: boolean; role?: Role; error?: string; }
 export type Quality = 'low' | 'medium' | 'high';
 export const CAKE: Vec3 = [0, 0, 0];
 export const BENCH: Vec3 = [0, 0, -12];

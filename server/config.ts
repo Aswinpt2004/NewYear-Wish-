@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { Role } from '../shared/types.js';
 import { loadCloud, type CloudConfig } from './cloud.js';
 
 export interface ServerConfig {
@@ -12,8 +11,6 @@ export interface ServerConfig {
   secureCookies: boolean;
   dev: boolean;
   serverless?: boolean;
-  accessCodes?: Partial<Record<Role, string>>;
-  requireCodes?: boolean;
   cloud?: CloudConfig;
   turn?: { urls: string[]; username: string; credential: string };
 }
@@ -40,8 +37,6 @@ export function loadConfig(): ServerConfig {
     dev: process.argv.includes('--dev'),
     serverless,
     cloud: loadCloud(),
-    requireCodes: process.env.NODE_ENV === 'production',
-    accessCodes: { Aswin: process.env.ASWIN_ACCESS_CODE, Kunjii: process.env.KUNJII_ACCESS_CODE },
     turn: turnUrls.length && process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL
       ? { urls: turnUrls, username: process.env.TURN_USERNAME, credential: process.env.TURN_CREDENTIAL }
       : undefined,

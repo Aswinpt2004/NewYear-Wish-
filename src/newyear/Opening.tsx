@@ -4,7 +4,7 @@ import { NEW_YEAR } from '../../shared/newyear';
 import { CoverSky } from './CoverSky';
 
 export function CoverMark() {
-  return <div className="cover-mark"><img src="/newyear.svg" width="43" height="43" alt=""/>New Year {NEW_YEAR}</div>;
+  return <div className="cover-mark"><img src="/newyear.svg" width="43" height="43" alt=""/>MY NEW YEAR GARDEN</div>;
 }
 
 export function ChapterMark() {
@@ -66,7 +66,7 @@ export const Opening = memo(function Opening({onEnter,still}:{onEnter:()=>void;s
     <div className="newyear-greeting">
       <h1 id="greeting"><span>Happy New Year</span>{' '}<strong>{NEW_YEAR}</strong>{' '}<em>Kunjii!</em></h1>
       <Countdown/>
-      <p>I couldn’t fit a whole year of love in a card.<br/>So I built you a little world to start it in.</p>
+      <p>I built you a little garden to start your new year in.<br/>Wander as you like.</p>
       <button className="enter-world" onClick={onEnter}>
         <Sparkles size={20} strokeWidth={1.9}/> Step Into {NEW_YEAR} <ArrowRight size={19} strokeWidth={2}/>
       </button>

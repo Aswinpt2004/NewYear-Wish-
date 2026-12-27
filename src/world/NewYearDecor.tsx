@@ -5,9 +5,11 @@ import type { Vec3 } from '../../shared/types';
 import { Instanced, seeded } from './SceneObjects';
 import { LightHalos } from './SceneFinish';
 import { NEW_YEAR } from '../../shared/newyear';
+import { DESSERT, DessertTable } from './DessertTable';
 import { yearTubes } from './YearFigures';
 
-export const NEWYEAR_STOPS: {zone: 'gifts'|'reasons'|'gallery'; at: Vec3; title: string}[] = [
+export const NEWYEAR_STOPS: {zone: 'gifts'|'reasons'|'gallery'|'dessert'; at: Vec3; title: string}[] = [
+  {zone: 'dessert', at: DESSERT, title: 'Death by Chocolate'},
   {zone: 'gifts', at: [6,0,5], title: 'New Year gifts'},
   {zone: 'reasons', at: [6,0,-5], title: '12 wishes'},
   {zone: 'gallery', at: [-5,0,8], title: 'Our '+(NEW_YEAR-1)},
@@ -162,7 +164,7 @@ function Stations() {
     for(let i=0;i<9;i++) for(const side of [-1,1]) marker(side*2.38,4.45+i);
     // A hanging row of instant prints and a rack of sealed love notes.
     for(const {zone,at:[x,,z]} of NEWYEAR_STOPS){
-      if(zone==='gifts') continue;
+      if(zone==='gifts'||zone==='dessert') continue;
       const isAlbum=zone==='gallery';
       const yaw=isAlbum?2.28:-.83;
       const add=(dx:number,y:number,dz:number,s:number[],color:string,roll=0,batch=frames)=>{
@@ -191,7 +193,7 @@ function Stations() {
     <Instanced items={wax} geometry={candles} color="#ffcf96" emissive="#f77928" emissiveIntensity={.32} shadows={false}/>
     <Instanced items={lanterns} geometry={lights} shadows={false} color={icing} emissive={gold} emissiveIntensity={4}/>
     <LightHalos positions={lanterns} size={.91}/>
-    {NEWYEAR_STOPS.map(({zone,at:[x,,z],title})=><Sign key={zone} title={title} at={[x,zone==='gifts'?1.42:2.13,z]}/>)}
+    {NEWYEAR_STOPS.map(({zone,at:[x,,z],title})=><Sign key={zone} title={title} at={[x,zone==='gifts'?1.42:zone==='dessert'?1.78:2.13,z]}/>)}
     <Sign title="A letter for you" at={[6,1.48,0]}/>
   </>;
 }
@@ -200,5 +202,6 @@ export const NewYearDecor=memo(function NewYearDecor(){
   return <>
     <Arch/>
     <Stations/>
+    <DessertTable/>
   </>;
 });

@@ -160,7 +160,7 @@ try{
  await Promise.all([a,d].map(p=>press(p,'Sit by the lake')));
  await press(a,'Watch fireworks together');await d.locator('.newyear-finale').waitFor();
  await wait(4600);await Promise.all([snap(a,'sky'),snap(d,'skyMobile')]);
- await d.getByText('2027: Let the beautiful story continue.').waitFor({timeout:46000});await press(a,'Stand up');await press(a,'Settings');await press(a,'Leave the garden');await a.goto(url+'/anniversary'); await a.locator('.welcome-screen.ready').waitFor(); await press(a,'Enter our world');await a.locator('.role-option').first().click(); await a.locator('.chapter-label').waitFor();console.log('anniversary available');
+ await d.getByText('May 2027 be kind to you.').waitFor({timeout:46000});await press(a,'Stand up');await press(a,'Settings');await press(a,'Leave the garden');await a.goto(url+'/anniversary'); await a.locator('.welcome-screen.ready').waitFor(); await press(a,'Enter our world');await a.locator('.role-option').first().click(); await a.locator('.chapter-label').waitFor();console.log('anniversary available');
  console.log('finale',error);assert.equal(error.length,0);
  }
 } catch(e){console.error(e);if(a&&d){console.log(await a.locator('body').innerText(),await d.locator('body').innerText());await Promise.all([snap(a,'failA'),snap(d,'failD')])}process.exitCode=1}

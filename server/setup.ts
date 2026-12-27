@@ -12,8 +12,6 @@ const values: Record<string, string> = {
   PUBLIC_URL: process.env.PUBLIC_URL || '',
   COOKIE_SECURE: process.env.COOKIE_SECURE || 'false',
   SESSION_SECRET: process.env.SESSION_SECRET || randomBytes(48).toString('base64url'),
-  ASWIN_ACCESS_CODE: process.env.ASWIN_ACCESS_CODE || randomBytes(24).toString('base64url'),
-  KUNJII_ACCESS_CODE: process.env.KUNJII_ACCESS_CODE || randomBytes(24).toString('base64url'),
 };
 let content = existsSync(path) ? readFileSync(path, 'utf8').trimEnd() + '\n' : '# Private configuration. Never commit or share this file.\n';
 for (const [key, value] of Object.entries(values)) {
@@ -32,5 +30,5 @@ if (!existsSync(letterPath)) writeFileSync(letterPath, JSON.stringify({
   paragraphs: ['Some things deserve their own words.', 'Your personal letter will be waiting here.'],
   signature: 'With love, Aswin', ready: false,
 }, null, 2) + '\n', { mode: 0o600 });
-console.log('The New Year garden is ready. Remote players need the access code for their role in .env.');
+console.log('The New Year garden is ready.');
 console.log('Keep .env and the data directory private. The existing session secret was preserved.');

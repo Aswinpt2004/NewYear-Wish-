@@ -410,3 +410,10 @@ dialog.panel.keepsakes::backdrop { background: #10081dae; backdrop-filter: blur(
 
 .ks-notes button span { font-size: 15px }
 .ks-count { grid-column: 1 / -1 }
+
+.dessert { text-align: center }
+.dessert > svg { display: block; width: min(250px,58vw); max-height: 42dvh; margin: 14px auto 6px }
+.dessert-top, .dessert-level { transition: transform .5s ease }
+.dessert-top { transform-origin: 150px 50px }
+.dessert-line { min-height: 2.7em; font: 500 22px/1.35 var(--serif); text-wrap: balance }
+.dessert .primary { margin-top: 8px }

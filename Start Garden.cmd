@@ -19,7 +19,6 @@ if not exist "public\index.html" (
 )
 echo.
 echo New Year garden: http://localhost:3000
-echo Local preview lets you choose a character. Remote players need their role code.
 echo Keep this window open while you use the garden. Press Ctrl+C to stop.
 echo.
 "%GARDEN_NODE%" --import tsx server/index.ts

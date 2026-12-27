@@ -29,7 +29,7 @@ export interface GardenProps {
   onPhoto?:(dataUrl:string)=>void;
   onMove: (position:Vec3,rotation:number,animation:'walk'|'idle') => void;
   onInteract: () => void;
-  onNear: (zone:'cake'|'bench'|'lunch'|'rest'|'letter'|'memory'|'gifts'|'gallery'|'reasons'|null,memoryIndex?:number) => void;
+  onNear: (zone:'cake'|'bench'|'lunch'|'rest'|'letter'|'memory'|'gifts'|'gallery'|'reasons'|'dessert'|null,memoryIndex?:number) => void;
   onReady?: () => void;
   socket?: Socket | null;
   onPlay?: () => void;

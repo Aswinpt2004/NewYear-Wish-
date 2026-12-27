@@ -14,19 +14,19 @@ function jaw(y:number,woman:boolean){
   const chin=Math.max(-y,0);
   const cheek=Math.exp(-((y+.196)**2)*16);
   return woman
-    ? 1-.222*chin-.143*smoothstep(chin,-.014,.645)-.018*cheek
+    ? 1-.15*chin-.125*smoothstep(chin,.1,.8)+.022*cheek
     : 1+.044*cheek-.132*chin+.016*Math.exp(-((y+.59)**2)*26);
 }
 function relief(x:number,y:number,woman:boolean){
   const l=Math.abs(x);
   const mound=(u:number,v:number,w:number,h:number)=>Math.exp(-(((l-u)/w)**2+((y-v)/h)**2));
   const nose=.105*mound(0,-.052,.139,.301)
-    +(woman?.112:.15)*mound(0,-.204,woman?.118:.144,.099)
-    +.091*mound(woman?.117:.134,-.226,.075,.073);
+    +(woman?.128:.15)*mound(0,-.204,woman?.136:.144,.099)
+    +.091*mound(woman?.129:.134,-.226,.075,.073);
   const eyes=.091*mound(.35,.204,.33,.123)-.097*mound(.37,-.014,.26,.143);
-  const cheeks=woman ? .073*mound(.49,-.214,.257,.187) : .116*mound(.524,-.256,.276,.205);
-  const smile=(woman?.091:.103)*mound(0,-.482,.43,.204)-.034*mound(woman?.285:.328,-.391,.063,.064);
-  const chin=woman ? .145*mound(0,-.74,.355,.174) : .169*mound(0,-.716,.414,.212);
+  const cheeks=woman ? .102*mound(.49,-.225,.262,.188) : .116*mound(.524,-.256,.276,.205);
+  const smile=(woman?.091:.103)*mound(0,-.482,.43,.204)-.034*mound(woman?.338:.328,-.391,.063,.064);
+  const chin=woman ? .15*mound(0,-.745,.39,.18) : .169*mound(0,-.716,.414,.212);
   return nose+eyes+cheeks+smile+chin;
 }
 function front(x:number,y:number,woman:boolean){
@@ -94,7 +94,7 @@ function complexion(skin:string,woman:boolean){
       shade(.38,-.112,.222,.089,'#ffce9977');
       shade(.39,.18,.322,.099,'#6f332948');
       shade(.122,-.262,.048,.022,woman?'#461d1a5c':'#461d1a9a');
-      shade(woman?.285:.331,-.389,.059,.07,'#63282672');
+      shade(woman?.341:.331,-.389,.059,.07,'#63282672');
       shade(.85,-.03,.225,.628,'#70352a54');
       c.restore();
     }
@@ -147,10 +147,10 @@ function patch(w:number,h:number,point:(u:number,v:number)=>PatchPoint){
 function eye(woman:boolean,side:number,part:'eye'|'lash'|'closed'){
   const g=patch(24,part==='eye'?10:3,(u,v)=>{
     const t=2*u-1;
-    const x=side*.385+t*(woman?.229:.245);
+    const x=side*.385+t*(woman?.222:.245);
     const span=Math.max(.0001,1-t*t)**.719;
     const base=-.043+side*t*(woman?.031:.013);
-    const top=(woman?.146:.147)*span*(woman?1+.12*side*t:1),low=-(woman?.098:.111)*span;
+    const top=(woman?.13:.147)*span*(woman?1+.12*side*t:1),low=-(woman?.098:.111)*span;
     const y=base+(part==='eye'?lerp(low,top,v):
       (part==='closed'?-.05*span:top-.012*span)+(woman?.037+.016*side*t:.026)*Math.sqrt(span)*v);
     const z=front(x,y,woman)+(part==='eye'?.011+.098*span*4*v*(1-v):.029+.006*Math.sin(v*Math.PI));
@@ -168,8 +168,8 @@ function brows(woman:boolean){
     pieces.push(patch(24,5,(u,v)=>{
       const t=side>0?u:1-u;
       const x=side*((woman?.152:.121)+t*(woman?.49:.548));
-      const mid=(woman?.238:.227)+Math.sin(t*Math.PI)*(woman?.054:.061)-.033*t;
-      const width=(woman?.05:.093)*Math.pow(1-t,.48)*(.87+.28*Math.sin(t*Math.PI))*smoothstep(t,-.008,.101);
+      const mid=(woman?.238:.227)+Math.sin(t*Math.PI)*(woman?.05:.061)-.033*t;
+      const width=(woman?.072:.093)*Math.pow(1-t,.48)*(.87+.28*Math.sin(t*Math.PI))*smoothstep(t,-.008,.101);
       const y=mid+(v-.5)*width;
       return [x,y,front(x,y,woman)+.009+width*.224*Math.sin(v*Math.PI)];
     }));
@@ -186,9 +186,9 @@ function smile(woman:boolean,open=0){
   const bands:THREE.BufferGeometry[]=[];
   for(const part of ['lower','inside','teeth','upper']){
     bands.push(patch(32,4,(u,v)=>{
-      const t=2*u-1,span=1-t*t,x=t*(woman?.262:.336)*(1-.16*open);
-      const line=-.378-(woman?.053:.061)*span+.012*open*span;
-      const smiling=(woman?.026:.084)*span;
+      const t=2*u-1,span=1-t*t,x=t*(woman?.322:.336)*(1-.16*open);
+      const line=-.378-(woman?.068:.061)*span+.012*open*span;
+      const smiling=(woman?.074:.084)*span;
       const opening=smiling+open*(woman?.15:.17)*Math.pow(span,.55);
       const bow=(woman?.028:.024)*span*(1+.41*Math.exp(-(((Math.abs(t)-.22)/.21)**2)));
       const edge=line-opening;
@@ -222,7 +222,7 @@ function lips(woman:boolean){
 }
 
 // Mouth centre in the parent of the head group, for whoever feeds this face.
-export const mouthPoint=(girl:boolean)=>new THREE.Vector3(0,girl?-.087:-.086,girl?.148:.153);
+export const mouthPoint=(girl:boolean)=>new THREE.Vector3(0,girl?-.0945:-.086,girl?.148:.153);
 
 export const StorybookHead=memo(function StorybookHead({girl,skin,still,eyesClosed=false,mouth}:{
   girl:boolean;skin:string;still:boolean;eyesClosed?:boolean;mouth?:React.MutableRefObject<number>
@@ -242,7 +242,7 @@ export const StorybookHead=memo(function StorybookHead({girl,skin,still,eyesClos
     const influences=lipMesh.current?.morphTargetInfluences;
     if(influences)influences[0]=mouth?.current??0;
   });
-  return <group scale={girl?[.145,.174,.153]:[.155,.173,.157]}>
+  return <group scale={girl?[.143,.187,.153]:[.155,.173,.157]}>
     <mesh geometry={data.face} castShadow>
       <meshStandardMaterial map={data.tone} roughness={.63} emissiveMap={data.tone} emissive="#ffefef" emissiveIntensity={.15}/>
     </mesh>
@@ -253,9 +253,12 @@ export const StorybookHead=memo(function StorybookHead({girl,skin,still,eyesClos
       <mesh geometry={data.rim}><meshStandardMaterial color="#23151b"/></mesh>
     </group>
     <mesh ref={shut} geometry={data.closed} visible={false}><meshStandardMaterial color="#34181c"/></mesh>
-    <mesh geometry={data.brows}><meshStandardMaterial color={girl?'#402724':'#291a1a'} roughness={.72}/></mesh>
+    <mesh geometry={data.brows}><meshStandardMaterial color={girl?'#2b1b1b':'#291a1a'} roughness={.72}/></mesh>
     <mesh ref={lipMesh} geometry={data.lips} morphTargetInfluences={[0]}><meshStandardMaterial vertexColors roughness={.58} side={THREE.DoubleSide}/></mesh>
     <mesh geometry={data.hair} castShadow><meshStandardMaterial map={fibers} vertexColors roughness={.57}/></mesh>
+    {girl&&<mesh position={[.15,-.205,front(.15,-.205,true)+.003]}>
+      <sphereGeometry args={[.019,10,8]}/><meshStandardMaterial color="#fff3d8" metalness={.45} roughness={.2} emissive="#ffe2a8" emissiveIntensity={.4}/>
+    </mesh>}
     {[-1,1].map(s=><group key={s} position={[s*1.016,-.188,.108]}>
       <mesh scale={[.148,.197,.119]}><sphereGeometry args={[1,16,10]}/><meshStandardMaterial color={skin}/></mesh>
       <mesh position={[s*.039,.016,.081]} scale={[.064,.112,.047]}><sphereGeometry args={[1,12,8]}/><meshStandardMaterial color="#a35543"/></mesh>

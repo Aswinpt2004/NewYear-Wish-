@@ -25,8 +25,8 @@ async function fixture(dev = false) {
   let server = await createAnniversaryServer(config);
   let url = `http://127.0.0.1:${await server.listen()}`;
   const sockets: Socket[] = [];
-  async function login(role: Role | 'Visitor', cookie = '', code?: string) {
-    const response = await fetch(`${url}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify({ role, code }) });
+  async function login(role: Role | 'Visitor', cookie = '') {
+    const response = await fetch(`${url}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify({ role }) });
     return { response, cookie: response.headers.get('set-cookie')?.split(';')[0] ?? '' };
   }
   async function connect(cookie: string, mode?: 'newyear' | 'anniversary') {
@@ -424,7 +424,7 @@ test('private newyear content and letter reload from disk, recordings accept ran
     assert.deepEqual(await (await content()).json(), data);
     assert.equal((await fetch(f.url + '/api/newyear/letter', { headers: { Cookie: a.cookie } })).status, 403);
     const letter = await fetch(f.url + '/api/newyear/letter', { headers: { Cookie: b.cookie } });
-    assert.equal((await letter.json() as NewYearLetter).signature, 'With endless love,\nYour Aswin.');
+    assert.equal((await letter.json() as NewYearLetter).signature, 'Wishing you well,\nAswin');
     await mkdir(join(f.config.dataDir, 'photos'), { recursive: true });
     await writeFile(join(f.config.dataDir, 'photos', 'hello.mp3'), 'private recording');
     const recording = await fetch(f.url + '/api/photos/hello.mp3', { headers: { Cookie: b.cookie, Range: 'bytes=0-6' } });
@@ -514,32 +514,22 @@ test('missing private files load from the Supabase bucket only for signed-in pla
   } finally { storage.close(); await f.cleanup(); }
 });
 
-test('remote and proxied clients need the selected character code, including on existing signed sessions', async () => {
+test('remote and proxied clients choose a character without a code', async () => {
   const f = await fixture();
   try {
-    const local = await f.login('Aswin');
-    const forwarded = { 'X-Forwarded-For': '192.0.2.1', Cookie: local.cookie };
-    const status = await fetch(f.url + '/api/session', { headers: forwarded });
-    assert.deepEqual(await status.json(), { ok: false, requiresCode: true });
-    assert.equal((await fetch(f.url + '/api/newyear', { headers: forwarded })).status, 401);
     f.config.publicUrl = 'https://garden.example';
-    assert.equal((await f.login('Aswin')).response.status, 403);
-    const codes = { Aswin: randomBytes(24).toString('hex'), Kunjii: randomBytes(24).toString('hex') };
-    f.config.accessCodes = codes;
-    await assert.rejects(f.connect(local.cookie, 'newyear'), /Choose your character/);
-    assert.equal((await f.login('Aswin', '', codes.Kunjii)).response.status, 403);
-    const a = await f.login('Aswin', '', codes.Aswin);
+    const a = await f.login('Aswin'), b = await f.login('Kunjii');
     assert.equal(a.response.status, 200);
-    assert.equal((await f.login('Kunjii', a.cookie)).response.status, 403);
-    const b = await f.login('Kunjii', '', codes.Kunjii);
     assert.equal(b.response.status, 200);
+    const forwarded = { 'X-Forwarded-For': '192.0.2.1', Cookie: b.cookie };
+    assert.deepEqual(await (await fetch(f.url + '/api/session', { headers: forwarded })).json(), { ok: true, role: 'Kunjii' });
+    assert.equal((await fetch(f.url + '/api/newyear', { headers: forwarded })).status, 200);
+    assert.equal((await fetch(f.url + '/api/newyear')).status, 401);
     await f.connect(b.cookie, 'newyear');
     f.config.turn = { urls: ['turn:turn.example'], username: 'test', credential: 'temporary' };
     const ice = await fetch(f.url + '/api/ice', { headers: { Cookie: b.cookie } });
     assert.equal(ice.headers.get('cache-control'), 'no-store');
     assert.deepEqual((await ice.json() as { iceServers: unknown[] }).iceServers[1], f.config.turn);
-    f.config.accessCodes.Aswin = randomBytes(24).toString('hex');
-    assert.equal((await fetch(f.url + '/api/newyear', { headers: { Cookie: a.cookie } })).status, 401);
   } finally { await f.cleanup(); }
 });
 

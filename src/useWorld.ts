@@ -4,17 +4,6 @@ import type { Action, ActionResult, AuthResult, ChatMessage, Role, Vec3, WorldSt
 import { readJson, unavailableMessage } from './api';
 
 export function useWorld(newyear = true) {
-  const [requiresCode, setRequiresCode] = useState(false);
-  const [returning, setReturning] = useState<Role | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetch('/api/session', { signal: controller.signal }).then(response => readJson<AuthResult>(response)).then(data => {
-      if (!data) return;
-      setRequiresCode(!!data.requiresCode);
-      if(data.ok && data.role) setReturning(data.role);
-    }).catch(()=>{}); // Login can request a code even if this check fails.
-    return () => controller.abort();
-  }, []);
   const [role, setRole] = useState<Role | null>(null);
   const [world, setWorld] = useState<WorldState | null>(null);
   const [connection, setConnection] = useState<'idle' | 'connecting' | 'online' | 'reconnecting' | 'error'>('idle');
@@ -43,19 +32,17 @@ export function useWorld(newyear = true) {
     try { const response = await fetch('/api/session', { signal: AbortSignal.timeout(8000) }); const result = await readJson<AuthResult>(response); if (result?.ok && result.role) { attach(result.role); return true; } } catch { /* Login form remains available. */ }
     return false;
   }, [attach]);
-  const login = useCallback(async (as: Role, code?: string) => {
+  const login = useCallback(async (as: Role) => {
     setError(null);
     try {
-      const response = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role: as, code }), signal: AbortSignal.timeout(8000) });
+      const response = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role: as }), signal: AbortSignal.timeout(8000) });
       const result = await readJson<AuthResult>(response);
       if (!result) throw new Error(unavailableMessage(response, 'Could not select this character. Please try again.'));
-      if(result.requiresCode) { setRequiresCode(true); setReturning(null); }
       if (!response.ok || !result.ok || !result.role) throw new Error(result.error || 'Could not select this character. Please try again.');
       attach(result.role); return true;
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not enter the garden.'); return false; }
   }, [attach]);
   const logout = useCallback(async () => {
-    setReturning(null);
     socketRef.current?.disconnect(); socketRef.current = null; setSocket(null); setRole(null); setWorld(null); setMessages([]); setConnection('idle'); setError(null);
     try { await fetch('/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch { setError('Your connection closed. Reload to check your session.'); }
   }, []);
@@ -72,5 +59,5 @@ export function useWorld(newyear = true) {
     if (!socketRef.current?.connected) { setNotice('Your message will need a connection.'); resolve(false); return; }
     socketRef.current.timeout(5000).emit('chat', text, (err: Error | null, result: ActionResult) => { if (err || !result?.ok) setNotice(result?.error || 'Your message could not be sent.'); resolve(!err && !!result?.ok); });
   }), []);
-  return { role, world, connection, error, messages, socket, offset, notice, setNotice, login, resume, logout, action, move, chat, requiresCode, returning };
+  return { role, world, connection, error, messages, socket, offset, notice, setNotice, login, resume, logout, action, move, chat };
 }

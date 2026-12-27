@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, CakeSlice, Check, ChevronLeft, ChevronRight, Flower2, Heart, LockKeyhole, Mail, Moon, PartyPopper, Sparkles, Stars, Sun } from 'lucide-react';
+import { ArrowLeft, CakeSlice, Check, ChevronLeft, ChevronRight, Flower2, LockKeyhole, Mail, Moon, PartyPopper, Sparkles, Stars, Sun } from 'lucide-react';
 import { MONTHS, NEW_YEAR, type NewYearContent, type NewYearFrame, type NewYearLetter } from '../../shared/newyear';
 import { ROLES, type Role } from '../../shared/types';
 import { readJson } from '../api';
 import { audioManager } from '../audio';
 import { Dialog } from '../components';
+import { Dessert } from './Dessert';
 import './keepsakes.css';
 
-export type Keepsake = 'reasons' | 'gallery' | 'gifts' | 'letter';
+export type Keepsake = 'reasons' | 'gallery' | 'gifts' | 'letter' | 'dessert';
 interface Props {
   section: Keepsake;
   role: Role;
@@ -16,10 +17,11 @@ interface Props {
 }
 
 const titles = {
-  reasons: `12 wishes for our ${NEW_YEAR}`,
-  gallery: `Our ${NEW_YEAR-1}, frame by frame`,
+  reasons: `12 wishes for ${NEW_YEAR}`,
+  gallery: `Our ${NEW_YEAR-1}`,
   gifts: 'The New Year gift room',
   letter: 'A New Year letter from Aswin',
+  dessert: 'Death by Chocolate',
 };
 
 const number = (n: number) => String(n).padStart(2, '0');
@@ -113,7 +115,7 @@ function Reasons({ reasons, role }: { reasons: string[]; role: Role }) {
     <button ref={back} className="ks-back" onClick={() => select(null)}><ArrowLeft size={16}/> All 12 wishes</button>
     <div aria-live="polite" aria-atomic="true">
       <div className="ks-paper ks-card" key={active}>
-        <div className="ks-kicker"><Heart size={14}/> {MONTHS[active]} <Heart size={14}/></div>
+        <div className="ks-kicker"><Sparkles size={14}/> {MONTHS[active]} <Sparkles size={14}/></div>
         <p>{reasons[active]}</p>
         <span>Aswin</span>
       </div>
@@ -125,26 +127,26 @@ function Reasons({ reasons, role }: { reasons: string[]; role: Role }) {
     </div>
   </div>;
   return <>
-    <p className="ks-hint">{opened.length === reasons.length ? 'Twelve months, twelve promises. Let’s make them all come true.' : 'One wish for every month. Open them in any order.'}</p>
+    <p className="ks-hint">{opened.length === reasons.length ? 'That’s the whole year. May it be a good one.' : 'One wish for every month. Open them in any order.'}</p>
     <div className="ks-notes" ref={grid}>
       {reasons.map((_, i) => <button key={i} data-item={i} className={opened.includes(i) ? 'ks-open' : ''}
         aria-label={'Wish for ' + MONTHS[i] + (opened.includes(i) ? ', opened' : '')} onClick={() => select(i)}>
         <span>{MONTHS[i].slice(0, 3)}</span>
         {opened.includes(i) && <Check size={14} strokeWidth={2.5}/>}
       </button>)}
-      <div className="ks-count" aria-label={opened.length + ' of 12 opened'}><Heart size={15}/> {opened.length}/12</div>
+      <div className="ks-count" aria-label={opened.length + ' of 12 opened'}><Sparkles size={15}/> {opened.length}/12</div>
     </div>
   </>;
 }
 
-const drawings = [PartyPopper, Sun, Flower2, Moon, Heart, CakeSlice];
+const drawings = [PartyPopper, Sun, Flower2, Moon, Sparkles, CakeSlice];
 function Photo({ frame, index }: { frame: NewYearFrame; index: number }) {
   const [missing, setMissing] = useState(false);
   const Drawing = drawings[index % drawings.length];
   if (frame.photo && !missing) return <img src={media(frame.photo)} alt={frame.caption} onError={() => setMissing(true)}/>;
   return <div className={'ks-placeholder ks-tint-' + index % 5}>
     <div aria-hidden="true"><Stars/><Drawing size={54} strokeWidth={1.1}/><Sparkles/></div>
-    <span>{missing ? 'Photo unavailable' : 'Photo placeholder'} · {number(index + 1)}</span>
+    <span>Photo {index + 1} goes here{missing && ' · ' + frame.photo}</span>
   </div>;
 }
 
@@ -198,18 +200,18 @@ function Letter({ role, onLetter }: Pick<Props, 'role' | 'onLetter'>) {
   }, [unsealed]);
   if (role !== 'Kunjii') return <div className="ks-status">
     <Mail size={42} strokeWidth={1.1}/><h3>For Kunjii’s eyes only</h3>
-    <p>She can break the seal on her own device.</p>
+    <p>This letter opens only for Kunjii’s character.</p>
   </div>;
   if (!unsealed) return <div className="ks-letter">
     <button className="ks-envelope" aria-label="Break the seal and open your New Year letter" onClick={() => { audioManager.chime(); setUnsealed(true); }}>
-      <span className="ks-seal"><Heart size={25} strokeWidth={1.3}/></span>
-      <span>To my Kunjii</span>
+      <span className="ks-seal"><Sparkles size={25} strokeWidth={1.3}/></span>
+      <span>For Kunjii</span>
     </button>
     <p className="ks-hint">Break the seal to read your letter.</p>
   </div>;
   return <div ref={paper} tabIndex={-1} className="ks-unsealed">
     <PrivateFile<NewYearLetter> url="/api/newyear/letter">{letter => <article className="ks-paper ks-page">
-      <div className="ks-kicker">A <Heart size={13}/> K</div>
+      <div className="ks-kicker">A <Sparkles size={13}/> K</div>
       <h3>{letter.salutation}</h3>
       {letter.paragraphs.map((paragraph, i) => <p key={i}>{paragraph}</p>)}
       <p className="ks-signature">{letter.signature}</p>
@@ -241,8 +243,8 @@ function Gifts({ gifts, role }: Pick<Props, 'role'> & { gifts: NewYearContent['g
       </div>}
       {active === 4 && <div className="ks-ticket ks-paper">
         <div className="ks-kicker"><Stars size={17}/> New Year {NEW_YEAR} <Stars size={17}/></div>
-        <h3>Admit two</h3><p>{gifts.secret}</p>
-        <div><span>Aswin &amp; Kunjii</span><Heart size={18}/><span>No expiry</span></div>
+        <h3>One treat</h3><p>{gifts.secret}</p>
+        <div><span>For Kunjii</span><Sparkles size={18}/><span>No expiry</span></div>
       </div>}
     </div>
   </div>;
@@ -262,7 +264,7 @@ function Gifts({ gifts, role }: Pick<Props, 'role'> & { gifts: NewYearContent['g
 
 export function Keepsakes({ section, role, onClose, onLetter }: Props) {
   return <Dialog className={'keepsakes ks-' + section + '-panel'} title={titles[section]} onClose={onClose}>
-    {section === 'letter' ? <Letter role={role} onLetter={onLetter}/> :
+    {section === 'dessert' ? <Dessert/> : section === 'letter' ? <Letter role={role} onLetter={onLetter}/> :
       <PrivateFile<NewYearContent> key={section + role} url="/api/newyear">{data => {
         if (section === 'reasons') return <Reasons reasons={data.reasons} role={role}/>;
         if (section === 'gallery') return <Album frames={data.gallery}/>;

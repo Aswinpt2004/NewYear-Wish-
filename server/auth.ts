@@ -1,28 +1,10 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { IncomingHttpHeaders, IncomingMessage } from 'node:http';
-import type { ServerConfig } from './config.js';
+import type { IncomingHttpHeaders } from 'node:http';
 import type { Role } from '../shared/types.js';
 
 export const COOKIE_NAME = 'anniversary_session';
 export const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
-export interface Session { role: Role; sid: string; exp: number; grant?: string; }
-
-/** Only direct, local previews can select a role without an invitation. */
-export function requiresCode(request: IncomingMessage, config: ServerConfig): boolean {
-  if (config.publicUrl || config.secureCookies || config.requireCodes) return true;
-  const ip = request.socket.remoteAddress;
-  if (ip !== '127.0.0.1' && ip !== '::1' && ip !== '::ffff:127.0.0.1') return true;
-  if (Object.keys(request.headers).some(key => /^(?:forwarded|x-forwarded-|x-real-ip|via|cf-connecting-ip)/.test(key))) return true;
-  return !/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(request.headers.host ?? '');
-}
-
-/** A previous local or pre-upgrade session cannot authorize remote requests.
- * Changing one role's code invalidates remote access for that role. */
-export function roleGrant(role: Role, config: ServerConfig): string | undefined {
-  const code = config.accessCodes?.[role];
-  if (!code || config.accessCodes?.Aswin === config.accessCodes?.Kunjii) return undefined;
-  return createHmac('sha256', config.sessionSecret).update('garden-role:' + role + ':' + code).digest('base64url');
-}
+export interface Session { role: Role; sid: string; exp: number; }
 
 export function isRole(value: unknown): value is Role {
   return value === 'Aswin' || value === 'Kunjii';
