@@ -1,3 +1,4 @@
+import { noticeFor } from '../src/newyear/words.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, mkdir, writeFile, readFile, utimes } from 'node:fs/promises';
@@ -762,4 +763,36 @@ test('the dessert is fed to each other, needs both at the table, empties, refill
     assert.equal(f.server.newyearWorld.action('Aswin', { type: 'dessert' }).ok, true);
     assert.equal(f.server.newyearWorld.state.spoonfuls, 0);
   } finally { await f.cleanup(); }
+});
+
+test('cake can be fed again and again in the New Year garden, a fresh slice every two bites', async () => {
+  const f = await fixture();
+  try {
+    await newyearPair(f);
+    const world = f.server.newyearWorld;
+    world.state.players.Aswin.position = [-.8, 0, 2.4]; world.state.players.Kunjii.position = [.8, 0, 2.4];
+    assert.equal(world.action('Aswin', { type: 'feed' }).ok, false);
+    world.state.ceremony.phase = 'complete';
+    const seen: string[][] = [];
+    for (const role of ['Aswin', 'Aswin', 'Kunjii', 'Aswin', 'Kunjii'] as const) {
+      assert.equal(world.action(role, { type: 'feed' }).ok, true);
+      assert.equal(world.action(role, { type: 'feed' }).ok, false);
+      seen.push([...world.state.fed]);
+      world.tick(Date.now() + 5500);
+    }
+    assert.deepEqual(seen, [['Aswin'], ['Aswin', 'Aswin'], ['Kunjii'], ['Kunjii', 'Aswin'], ['Kunjii']]);
+  } finally { await f.cleanup(); }
+});
+
+test('Kunjii never sees an instruction from the server, Aswin sees every one unchanged', async () => {
+  const source = await readFile(new URL('../server/world.ts', import.meta.url), 'utf8');
+  const notices = [...source.matchAll(/no\('([^']+)'\)/g)].map(match => match[1]);
+  assert.ok(notices.length > 40);
+  const instruction = /\b(come|walk|stand up|sit on|get up|finish|let go|light the|lie down|wait for|make a wish|please|reconnect before|stay inside|unknown|invalid)\b/i;
+  for (const notice of notices) {
+    assert.equal(noticeFor('Aswin', notice), notice);
+    assert.doesNotMatch(noticeFor('Kunjii', notice), instruction, notice);
+  }
+  assert.doesNotMatch(noticeFor('Kunjii', 'Wait for Aswin to come to the dessert table.'), instruction);
+  assert.match(noticeFor('Kunjii', 'Your message could not be sent.'), /didn’t go through/);
 });

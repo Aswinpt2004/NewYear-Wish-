@@ -23,7 +23,7 @@ function loadYouTube() {
 }
 
 // The song plays in the background. Its player appears only when the browser needs a tap to start it.
-export function SharedSong({startAt:measured,volume,onPlaying}:{startAt:number;volume:number;onPlaying:(playing:boolean)=>void}) {
+export function SharedSong({startAt:measured,volume,onPlaying,guest}:{guest:boolean;startAt:number;volume:number;onPlaying:(playing:boolean)=>void}) {
   const box=useRef<HTMLDivElement>(null),level=useRef(volume);level.current=volume;
   const [notice,setNotice]=useState<''|'tap'|'failed'>('');
   // The measured clock offset wavers with every update; one reading lasts the whole song.
@@ -64,6 +64,6 @@ export function SharedSong({startAt:measured,volume,onPlaying}:{startAt:number;v
   },[startAt,onPlaying]);
   return <figure className={`shared-song ${notice}`}>
     <div ref={box} inert={notice!=='tap'}/>
-    <figcaption role="status">{notice==='tap'?'Tap the video to start the song.':notice==='failed'?'The song can’t play right now. The lullaby is here instead.':''}</figcaption>
+    <figcaption role="status">{notice==='tap'?guest?'A song is waiting for you, one little tap away.':'Tap the video to start the song.':notice==='failed'?guest?'A soft lullaby, just for tonight.':'The song can’t play right now. The lullaby is here instead.':''}</figcaption>
   </figure>;
 }

@@ -9,6 +9,7 @@ import { useVoice } from './useVoice';
 import { useWorld } from './useWorld';
 import { ChapterMark, CoverMark, Fullscreen, Opening, Preparing } from './newyear/Opening';
 import type { NearProp } from './world/PhysicsWorld';
+import { isGuest, noticeFor } from './newyear/words';
 import { NewYearActions, cakeAction, Explore, Finale, Snapshot, Together, TreatReveal, useNewYearSong, type NewYearPanel, type Zone } from './newyear/Celebration';
 import { GoodNight, useNight } from './newyear/GoodNight';
 import { SharedSong } from './newyear/SharedSong';
@@ -76,6 +77,7 @@ export default function App() {
   const voice = useVoice(room.socket, role, partnerOnline);
   const mine = role ? world?.players[role] : null;
   const cakeComplete = world?.ceremony.phase === 'complete';
+  const guest = newyear && isGuest(role);
   const busy = !!world && (['countdown', 'cut'].includes(world.ceremony.phase) || !!world.interaction && world.interaction.kind !== 'hold');
   const consent = world?.invitation && world.invitation.from !== role && world.invitation.expiresAt > now + room.offset.current ? world.invitation : null;
   const elapsed = world?.ceremony.startAt ? now + room.offset.current - world.ceremony.startAt : -1;
@@ -200,6 +202,7 @@ export default function App() {
     if (panel || busy || connection !== 'online') return;
     if (newyear && zone==='cake' && mine?.animation!=='eat' && role && world) {
       const next=cakeAction(role,world);
+      if (cakeComplete && partnerOnline) void room.action({ type: 'feed' });
       if (next && (next.type!=='blow'|| Date.now()+room.offset.current >= (world.ceremony.litAt??0)+1500)) void room.action(next);
     }
     else if (newyear && (zone==='rest' || mine?.animation==='rest')) void room.action({ type: mine?.animation==='rest' ? 'stand' : 'rest' });
@@ -229,12 +232,12 @@ export default function App() {
   const hasUnread = room.messages.length > seenMessages && panel !== 'chat';
   const memory = memories[openMemory];
 
-  return <main className={`experience ${newyear?'newyear':''} ${entered ? 'is-entered' : 'is-welcome'} ${reducedMotion ? 'reduce-motion' : ''} ${graphicsFailed ? 'graphics-failed' : ''} ${mine?.animation === 'sit' ? 'is-seated' : ''}`}>
+  return <main className={`experience ${newyear?'newyear':''} ${guest?'for-guest':''} ${entered ? 'is-entered' : 'is-welcome'} ${reducedMotion ? 'reduce-motion' : ''} ${graphicsFailed ? 'graphics-failed' : ''} ${mine?.animation === 'sit' ? 'is-seated' : ''}`}>
     {(!newyear || entered) && <div className={`world-view ${loaded ? 'is-loaded' : ''}`}><SceneBoundary onError={() => { setLoaded(true); setGraphicsFailed(true); }}><Suspense fallback={null}><Garden newyear={newyear} onPhoto={savePhoto} world={world} role={role} entered={entered} quality={quality} reducedMotion={reducedMotion} input={input} onMove={room.move} socket={room.socket} onInteract={interact} onPlay={() => play()} onNearProp={setNearProp} onTapProp={tapProp} onNear={onNear} onReady={() => setLoaded(true)} controlsEnabled={controlsEnabled} /></Suspense></SceneBoundary></div>}
     {newyear && entered && !loaded && <Preparing/>}
     <div className="vignette" aria-hidden="true" />
     <header className={newyear && (world?.ceremony.phase==='cut'||world?.ceremony.phase==='countdown')?'topbar cake-shot':'topbar'}>{newyear ? (entered ? <ChapterMark/> : <CoverMark/>) : <Brand />}
-      {entered && <div className={`presence ${connection !== 'online' ? 'is-reconnecting' : ''}`}><span className={`presence-dot ${partnerOnline && connection === 'online' ? 'together' : ''}`} />{connection !== 'online' ? 'Reconnecting…' : partnerOnline ? 'Here, together' : `Waiting for ${partner}…`}<span className="presence-count">{partnerOnline ? '2' : '1'} / 2</span></div>}
+      {entered && <div className={`presence ${connection !== 'online' ? 'is-reconnecting' : ''}`}><span className={`presence-dot ${partnerOnline && connection === 'online' ? 'together' : ''}`} />{connection !== 'online' ? 'Reconnecting…' : partnerOnline ? 'Here, together' : guest ? 'All yours for now' : `Waiting for ${partner}…`}<span className="presence-count">{partnerOnline ? '2' : '1'} / 2</span></div>}
       <nav className="top-actions" aria-label="Experience controls">
         {newyear && entered && <button className="icon-button explore-button" onClick={()=>setPanel('explore')}><Sparkles size={17}/> Explore</button>}
         {!newyear && entered && <button className="text-button story-button" onClick={() => setPanel('story')}>Our story <span>{mine?.memories.length || 0}/6</span></button>}
@@ -272,7 +275,7 @@ export default function App() {
       {newyear && world && <TreatReveal world={world}/>}
       {newyear && inFinale && <Finale elapsed={surpriseElapsed}/>}
       {!newyear && inFinale && <div className="cinematic-overlay finale" key={Math.floor(surpriseElapsed / 6500)}><span className="eyebrow">A NEW CHAPTER, THE SAME US</span>{surpriseElapsed >= 19500 && surpriseElapsed < 29000 ? <><div className="ending-lines"><p>730+ days.</p><p>Thousands of conversations.</p><p>Countless memories.</p></div><h2 className="final-thought">And somehow, this still feels<br/>like the beginning.</h2></> : <><h2>{surpriseElapsed < 6500 ? 'Chapter 2 Complete.' : surpriseElapsed < 13000 ? 'Ready for Chapter 3?' : surpriseElapsed < 19500 ? 'I choose you. Again.' : surpriseElapsed < 36000 ? 'Happy 2nd Anniversary.' : 'See you in Chapter 3.'}</h2><p>{surpriseElapsed >= 29000 ? 'Aswin × Kunjii' : 'Under the same sky. Always.'}</p></>}</div>}
-      {newyear && mine?.animation === 'rest' && world?.songAt && night.loaded && !night.music && <SharedSong key={world.songAt} startAt={world.songAt - room.offset.current} volume={audio.muted || audio.paused ? 0 : Math.min(1, audio.volume * 2.5)} onPlaying={setSongPlaying}/>}
+      {newyear && mine?.animation === 'rest' && world?.songAt && night.loaded && !night.music && <SharedSong key={world.songAt} guest={guest} startAt={world.songAt - room.offset.current} volume={audio.muted || audio.paused ? 0 : Math.min(1, audio.volume * 2.5)} onPlaying={setSongPlaying}/>}
       {newyear && role && nightAt && <GoodNight role={role} note={night.note} elapsed={nightElapsed} wake={() => void room.action({ type: 'stand' })}/>}
       {(!busy || newyear && !!world?.interaction) && !inFinale && !nightAt && <>
         {newyear && world && role ? <NewYearActions role={role} world={world} act={room.action} zone={zone} interact={interact} near={nearProp} play={() => play()} now={now+room.offset.current} open={setPanel} photo={photo} muted={audio.muted||audio.paused||!audio.volume}/> : <>
@@ -288,14 +291,14 @@ export default function App() {
           {partnerOnline && <div className="social-actions"><button onClick={() => void room.action({ type: 'wave' })}>Wave <span>♡</span></button>{cakeComplete && !world?.fed.includes(role!) && <button onClick={() => void room.action({ type: 'feed' })}>Give cake to {partner}</button>}{cakeComplete && <button onClick={() => void room.action({ type: 'request', kind: 'hug' })}><Heart size={14}/> Hug</button>}{!newyear && world?.interaction?.kind === 'hold' ? <button onClick={() => void room.action({ type: 'release' })}>Let go gently</button> : cakeComplete && <button onClick={() => void room.action({ type: 'request', kind: 'hold' })}>Hold hands</button>}</div>}
         </div>
         </>}
-        {showTips && <div className="movement-hint"><div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>to wander</span></div><p>Drag to look around · Scroll to get closer</p></div>}
+        {guest ? showTips && <div className="movement-hint"><p>Wander wherever you like. It’s all yours.</p></div> : showTips && <div className="movement-hint"><div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>to wander</span></div><p>Drag to look around · Scroll to get closer</p></div>}
         {controlsEnabled && !busy && <Joystick key={world?.createdAt} input={input}/>}
         <div className="communication"><button className={`icon-button ${voice.state === 'on' ? 'active' : ''}`} onClick={() => void voice.toggle()} disabled={!partnerOnline} aria-label={voice.state === 'off' || voice.state === 'error' ? 'Enable voice chat' : 'Turn off microphone'}>{voice.state === 'on' || voice.state === 'connecting' ? <Mic size={19}/> : <MicOff size={19}/>}</button><button className="icon-button chat-button" onClick={() => setPanel('chat')} aria-label="Open our conversation"><MessageCircle size={20}/>{hasUnread && <span className="unread-dot"/>}</button></div>
       </>}
-      {voice.state === 'connecting' && <div className="voice-note">Waiting for both microphones…</div>}
-      {voice.error && <div className="voice-note" role="status">{voice.error}</div>}
+      {voice.state === 'connecting' && <div className="voice-note">{guest ? 'Bringing your voices together…' : 'Waiting for both microphones…'}</div>}
+      {voice.error && <div className="voice-note" role="status">{guest ? 'Voice is having a little rest. You can always chat.' : voice.error}</div>}
     </>}
-    {room.notice && <div className="toast" role="status">{room.notice}<button onClick={() => room.setNotice('')} aria-label="Dismiss"><X size={15}/></button></div>}
+    {room.notice && <div className="toast" role="status">{newyear ? noticeFor(role, room.notice) : room.notice}<button onClick={() => room.setNotice('')} aria-label="Dismiss"><X size={15}/></button></div>}
 
     {newyear && role && panel && ['letter','gallery','gifts','reasons'].includes(panel) && <Keepsakes role={role} section={panel as Keepsake} onClose={close} onLetter={setUnsealed}/>}
     {panel==='explore' && role && world && <Explore role={role} world={world} act={room.action} open={setPanel} close={close}/>}
@@ -313,14 +316,14 @@ export default function App() {
       {room.error && <p className="error-text" role="alert">{room.error}</p>}
       {!newyear && <p className="privacy-note"><Heart size={12}/> Two characters. One shared story.</p>}
     </Dialog>}
-    {panel === 'settings' && <Dialog title="Make yourself at home." onClose={close}><p className="panel-intro">A few little comforts for your evening.</p>{newyear&&document.fullscreenEnabled&&<div className="screen-option">Fullscreen <Fullscreen notice={room.setNotice}/></div>}<div className="setting-block"><label>Garden detail</label><p>Choose a lighter garden if movement feels slow.</p><div className="segmented">{(['low', 'medium', 'high'] as Quality[]).map(q => <button key={q} aria-pressed={quality === q} className={quality === q ? 'selected' : ''} onClick={() => { setQuality(q); savePreference('anniversary.quality', q); }}>{q}</button>)}</div></div><label className="setting-row"><span>Gentler motion<small>Still skies and quieter camera movements.</small></span><input type="checkbox" checked={reducedMotion} onChange={e => { setReducedMotion(e.target.checked); savePreference('anniversary.motion', String(e.target.checked)); }}/></label>
+    {panel === 'settings' && <Dialog title="Make yourself at home." onClose={close}><p className="panel-intro">A few little comforts for your evening.</p>{newyear&&document.fullscreenEnabled&&<div className="screen-option">Fullscreen <Fullscreen notice={room.setNotice}/></div>}<div className="setting-block"><label>Garden detail</label><p>{guest ? 'As simple or as sparkly as you like.' : 'Choose a lighter garden if movement feels slow.'}</p><div className="segmented">{(['low', 'medium', 'high'] as Quality[]).map(q => <button key={q} aria-pressed={quality === q} className={quality === q ? 'selected' : ''} onClick={() => { setQuality(q); savePreference('anniversary.quality', q); }}>{q}</button>)}</div></div><label className="setting-row"><span>Gentler motion<small>Still skies and quieter camera movements.</small></span><input type="checkbox" checked={reducedMotion} onChange={e => { setReducedMotion(e.target.checked); savePreference('anniversary.motion', String(e.target.checked)); }}/></label>
       {newyear && entered && world && <button className="reset-newyear" disabled={connection !== 'online'} onClick={() => setPanel('reset')}>
         <RotateCcw size={17}/> Reset New Year <ChevronRight size={16}/>
       </button>}
-      <div className="controls-guide"><h3>Find your way</h3><p><kbd>W A S D</kbd> or <kbd>↑ ↓ ← →</kbd> Walk</p><p><kbd>Shift</kbd> Walk a little faster <kbd>E</kbd> Interact</p><p>Drag to turn your view. Scroll to zoom.</p><p className="mobile-copy">On a phone: left thumb to walk, drag the garden to look.</p></div>{entered && <div className="settings-footer"><span><CheckCheck size={16}/> Your story saves itself.</span><button className="text-button" onClick={() => void leave()}>Leave the garden</button></div>}</Dialog>}
+      {guest ? <div className="controls-guide"><h3>Wander your way</h3><p>The arrow keys take you anywhere, and a gentle drag shows you the whole sky.</p><p className="mobile-copy">On your phone, your left thumb does the walking and the other one gets the view.</p></div> : <div className="controls-guide"><h3>Find your way</h3><p><kbd>W A S D</kbd> or <kbd>↑ ↓ ← →</kbd> Walk</p><p><kbd>Shift</kbd> Walk a little faster <kbd>E</kbd> Interact</p><p>Drag to turn your view. Scroll to zoom.</p><p className="mobile-copy">On a phone: left thumb to walk, drag the garden to look.</p></div>}{entered && <div className="settings-footer"><span><CheckCheck size={16}/> Your story saves itself.</span><button className="text-button" onClick={() => void leave()}>Leave the garden</button></div>}</Dialog>}
     {newyear && world && panel === 'reset' && <Dialog title="Reset the New Year garden?" onClose={close} className="reset-panel">
-      <p className="panel-intro">Both players will return to the entrance. The cake, balloons, gifts, 12 wishes and fireworks will start over.</p>
-      <p className="panel-intro">You’ll keep your chat, photos, settings and anniversary progress. This reset can’t be undone.</p>
+      <p className="panel-intro">{guest ? 'Want to live the whole evening again? The cake, balloons, gifts, wishes and fireworks will all be new, for both of you.' : 'Both players will return to the entrance. The cake, balloons, gifts, 12 wishes and fireworks will start over.'}</p>
+      <p className="panel-intro">{guest ? 'Your chat and photos stay safe. The evening so far can’t be brought back.' : 'You’ll keep your chat, photos, settings and anniversary progress. This reset can’t be undone.'}</p>
       <button className="primary full" disabled={resetting || connection !== 'online'} onClick={() => void resetNewYear()}>
         <RotateCcw size={17}/> {resetting ? 'Resetting…' : 'Reset for both'}
       </button>

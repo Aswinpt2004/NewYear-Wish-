@@ -317,8 +317,10 @@ export class GardenWorld {
       case 'feed':
         if (this.state.ceremony.phase !== 'complete') return no('Let’s cut our cake together first.');
         if (!this.together()) return no('Come a little closer to share your cake.');
-        if (this.state.fed.includes(role)) return no('You have already shared your slice.');
+        if (this.mode === 'anniversary' && this.state.fed.includes(role)) return no('You have already shared your slice.');
         this.state.invitation = null;
+        // A slice is two bites. In the New Year garden a fresh one follows, as often as they like.
+        if (this.mode === 'newyear' && this.state.fed.length >= 2) this.state.fed = [];
         this.state.fed.push(role);
         this.posePair(0.9);
         this.state.interaction = { kind: 'feed', from: role, startAt: now + 300, endAt: now + 5300 };

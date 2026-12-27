@@ -66,10 +66,15 @@ try{
   await at(8050);await snap(d,'sliceMobile');
   await Promise.all([a,d].map(p=>p.locator('.newyear-actions button').filter({hasText:'Give cake'}).waitFor()));
   assert.equal(w.state.ceremony.phase,'complete');
-  await press(d,'Give cake to Aswin');
-  await press(a,'Give cake to Kunjii');
+  const give=(p,to)=>p.locator('.newyear-actions button').filter({hasText:'Give cake to '+to}).click();
+  await give(d,'Aswin');
+  await give(a,'Kunjii');
   await wait(1880);await snap(a,'share');
   assert.deepEqual(w.state.fed,['Kunjii','Aswin']);
+  await give(a,'Kunjii');await wait(700);await snap(a,'freshSlice');
+  assert.deepEqual(w.state.fed,['Aswin']);
+  await wait(5500);await a.keyboard.press('e');await wait(2300);await snap(d,'secondBite');
+  assert.deepEqual(w.state.fed,['Aswin','Aswin']);
   assert.deepEqual(error,[]);
   console.log('Both players lit, blew out and cut the cake together, then shared cake in each direction.');
  }

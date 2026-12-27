@@ -3,6 +3,7 @@ import { ArrowLeft, CakeSlice, Check, ChevronLeft, ChevronRight, Flower2, LockKe
 import { MONTHS, NEW_YEAR, type NewYearContent, type NewYearFrame, type NewYearLetter } from '../../shared/newyear';
 import { ROLES, type Role } from '../../shared/types';
 import { readJson } from '../api';
+import { isGuest, words } from './words';
 import { audioManager } from '../audio';
 import { Dialog } from '../components';
 import './keepsakes.css';
@@ -125,7 +126,7 @@ function Reasons({ reasons, role }: { reasons: string[]; role: Role }) {
     </div>
   </div>;
   return <>
-    <p className="ks-hint">{opened.length === reasons.length ? 'That’s the whole year. May it be a good one.' : 'One wish for every month. Open them in any order.'}</p>
+    <p className="ks-hint">{opened.length === reasons.length ? 'That’s the whole year. May it be a good one.' : words(role, 'One wish for every month. Open them in any order.', 'A little something for every month of your year.')}</p>
     <div className="ks-notes" ref={grid}>
       {reasons.map((_, i) => <button key={i} data-item={i} className={opened.includes(i) ? 'ks-open' : ''}
         aria-label={'Wish for ' + MONTHS[i] + (opened.includes(i) ? ', opened' : '')} onClick={() => select(i)}>
@@ -138,17 +139,17 @@ function Reasons({ reasons, role }: { reasons: string[]; role: Role }) {
 }
 
 const drawings = [PartyPopper, Sun, Flower2, Moon, Sparkles, CakeSlice];
-function Photo({ frame, index }: { frame: NewYearFrame; index: number }) {
+function Photo({ frame, index, role }: { frame: NewYearFrame; index: number; role: Role }) {
   const [missing, setMissing] = useState(false);
   const Drawing = drawings[index % drawings.length];
   if (frame.photo && !missing) return <img src={media(frame.photo)} alt={frame.caption} onError={() => setMissing(true)}/>;
   return <div className={'ks-placeholder ks-tint-' + index % 5}>
     <div aria-hidden="true"><Stars/><Drawing size={54} strokeWidth={1.1}/><Sparkles/></div>
-    <span>Photo {index + 1} goes here{missing && ' · ' + frame.photo}</span>
+    <span>{isGuest(role) ? 'A lovely memory belongs here' : <>Photo {index + 1} goes here{missing && ' · ' + frame.photo}</>}</span>
   </div>;
 }
 
-function Album({ frames }: { frames: NewYearFrame[] }) {
+function Album({ frames, role }: { frames: NewYearFrame[]; role: Role }) {
   const [page, setPage] = useState(0);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const current = frames[page];
@@ -170,7 +171,7 @@ function Album({ frames }: { frames: NewYearFrame[] }) {
       touch.current = null;
     }}>
       <figure key={page}>
-        <div className="ks-print ks-paper"><Photo frame={current} index={page}/></div>
+        <div className="ks-print ks-paper"><Photo frame={current} index={page} role={role}/></div>
         <figcaption><h3>{current.caption}</h3><p>{current.text}</p></figcaption>
       </figure>
     </div>
@@ -205,7 +206,7 @@ function Letter({ role, onLetter }: Pick<Props, 'role' | 'onLetter'>) {
       <span className="ks-seal"><Sparkles size={25} strokeWidth={1.3}/></span>
       <span>For Kunjii</span>
     </button>
-    <p className="ks-hint">Break the seal to read your letter.</p>
+    <p className="ks-hint">Written just for you. Open it whenever you feel like it.</p>
   </div>;
   return <div ref={paper} tabIndex={-1} className="ks-unsealed">
     <PrivateFile<NewYearLetter> url="/api/newyear/letter">{letter => <article className="ks-paper ks-page">
@@ -248,8 +249,8 @@ function Gifts({ gifts, role }: Pick<Props, 'role'> & { gifts: NewYearContent['g
   </div>;
   return <>
     <p className="ks-hint" aria-live="polite">{locked
-      ? 'Open ' + remaining + (remaining === 1 ? ' more gift' : ' more gifts') + ' to unlock the secret.'
-      : gifts.lockFinal ? 'The secret is yours to open.' : 'Pick any ribbon to unwrap your gift.'}</p>
+      ? isGuest(role) ? 'A little mischief first. The secret is worth the wait.' : 'Open ' + remaining + (remaining === 1 ? ' more gift' : ' more gifts') + ' to unlock the secret.'
+      : gifts.lockFinal ? 'The secret is yours to open.' : words(role, 'Pick any ribbon to unwrap your gift.', 'All wrapped up, just for you.')}</p>
     <div className="ks-gifts" ref={grid}>
       {presents.map(({ id: i, name }) => <button key={i} data-item={i} disabled={i === 4 && locked} onClick={() => select(i)}
         aria-label={name + (opened.includes(i) ? ', opened' : '')}>
@@ -265,7 +266,7 @@ export function Keepsakes({ section, role, onClose, onLetter }: Props) {
     {section === 'letter' ? <Letter role={role} onLetter={onLetter}/> :
       <PrivateFile<NewYearContent> key={section + role} url="/api/newyear">{data => {
         if (section === 'reasons') return <Reasons reasons={data.reasons} role={role}/>;
-        if (section === 'gallery') return <Album frames={data.gallery}/>;
+        if (section === 'gallery') return <Album frames={data.gallery} role={role}/>;
         return <Gifts gifts={data.gifts} role={role}/>;
       }}</PrivateFile>}
   </Dialog>;
