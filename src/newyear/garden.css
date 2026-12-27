@@ -1,0 +1,138 @@
+.newyear dialog.panel{background:linear-gradient(145deg,#1b2358,#0d1233 78%);border-color:#ffe3a045;border-radius:22px;scrollbar-color:#d69ab959 transparent}
+.newyear dialog.panel::backdrop{background:#1009218c}
+.newyear :is(.panel-intro,.privacy-note,.controls-guide p,.text-button,.role-option small,.message small,.message time,.chat-empty,.chat-presence,.settings-footer>span,.movement-hint,.voice-note,.segmented button){color:var(--muted)}
+.newyear :is(.primary,.playback .large){background:#ffd98c;border:1px solid #fff0c9;color:#1a1640;border-radius:30px}
+.newyear .primary:enabled:hover{background:#ffe9b8}
+.newyear .reset-newyear{display:flex;width:100%;align-items:center;gap:10px;padding:13px 16px;margin-bottom:18px;border:1px solid #ffd98c55;border-radius:12px;background:#ffd0710d;color:#ffd98c;font-size:13px}
+.newyear .reset-newyear svg:last-child{margin-left:auto}
+.newyear .reset-newyear:enabled:hover{background:#ffd07125;border-color:#ffd98c99}
+.newyear .reset-panel .panel-intro{font-size:14px;line-height:1.65;margin:10px 0 18px}
+.newyear .reset-panel .text-button{margin-top:6px;min-height:44px}
+.newyear :is(.role-option,.segmented,.invitation-input,.chat-compose input,.message p,.setting-row input){background:#100d234f;border-color:var(--line);border-radius:12px}
+.newyear .message.mine p,.newyear .segmented button.selected,.newyear .setting-row input:checked{background:#ffd0712b;color:var(--pale)}
+.newyear .role-option.selected,.newyear .role-option:hover{background:#8fa8ff1f;border-color:#ffcfac88}
+.newyear .portrait{background:radial-gradient(at 30% 10%,#8872a8,#463055)}
+.newyear .portrait.kunjii{background:radial-gradient(at 30% 10%,#c8839e,#653f64)}
+.newyear :is(.voice-note,.toast,.connection-banner,.scene-error){background:#10163cef}
+.newyear.is-entered .vignette{background:linear-gradient(#180d3191,transparent 23%,transparent 65%,#130b26ac)}
+.newyear .explore-button{font-size:13px;padding:0 16px;width:auto;gap:8px;border-radius:40px}
+.newyear .presence{margin-right:0;border-color:var(--line)}
+.newyear .presence-dot.together{background:#ffd4ac;box-shadow:0 0 9px #ffcc89}
+.newyear .movement-hint{font-size:12px;left:3%;bottom:4%}
+.newyear .movement-hint p{font-size:11px}
+.newyear .communication,.newyear-tools{
+  position:absolute;display:flex;gap:9px;right:3%;bottom:4%;align-items:center
+}
+.newyear-tools{bottom:calc(4% + 55px);flex-direction:row-reverse}
+.newyear-tools .icon-button{height:45px;width:45px}
+.newyear .joystick{bottom:4%;left:5%;background:#250f3866;border:1px solid #ffe6dc88}
+.newyear .joystick-knob{background:#f9c3d475;border-color:#fdc1db}
+.photo-mini{padding:3px;background:#fcf1df;box-shadow:0 3px 16px #0006;transform:rotate(6deg);border-radius:4px}
+.photo-mini img{display:block;object-fit:cover;width:38px;height:38px}
+.photo-cue{position:absolute;top:20%;left:0;right:0;text-align:center;font:40px var(--hand);pointer-events:none}
+.snapshot{text-align:center}
+.snapshot figure{background:#fef1e2;color:#422244;margin:20px auto;padding:11px;transform:rotate(-2deg);box-shadow:0 5px 14px #15092173}
+.snapshot img{max-width:100%;max-height:48dvh}
+.snapshot figcaption{padding-top:6px;font:24px var(--hand)}
+.snapshot a{text-decoration:none}
+.screen-option{display:flex;justify-content:space-between;align-items:center;font-size:13px;padding-bottom:15px}
+.newyear-actions{
+  position:absolute;bottom:5%;left:50%;transform:translateX(-50%);text-align:center;
+  width:min(510px,55%);pointer-events:none;display:grid;justify-items:center;gap:9px
+}
+.newyear-actions p{font:500 clamp(21px,2vw,32px)/1.22 var(--serif);text-shadow:0 1px 5px #170e24,0 1px 24px #10041d,1px 1px 3px #111}
+.newyear-actions button,.pair-actions button,.destinations .refill{
+  pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:43px;
+  background:#211433e0;border:1px solid #e4bdea61;font-size:13px;padding:11px 19px;border-radius:28px;color:#fff2e8
+}
+.wish-prompt{display:flex;flex-flow:column;align-items:center;gap:10px}
+.newyear-actions .keycap{margin-left:5px}
+.newyear .voice-note{bottom:calc(4% + 115px)}
+.pair-actions{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.pair-actions button:hover,.destinations .refill:hover,.newyear-actions button:not(.primary):enabled:hover{background:#2a3575}
+.destinations>button{width:100%;display:flex;align-items:center;text-align:left;gap:17px;padding:14px 5px;border-top:1px solid var(--line);color:var(--gold)}
+.destinations>button:hover{background:#fff1}
+.destinations>button span{flex:1;color:var(--pale);font:500 22px/1.15 var(--serif)}
+.destinations small{display:block;font:11px Manrope,sans-serif;color:var(--muted);margin-top:5px}
+.treat-count{margin:12px 0 5px;color:var(--gold);font-size:14px}
+.treat-shelf{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;list-style:none;margin:0 0 16px;padding:0}
+.treat-shelf li{display:grid;place-items:center;height:42px;border:1px dashed #e4bdea47;border-radius:12px;color:#e4bdea80;font-size:23px}
+.treat-shelf li.found{border:1px solid #f9cd7580;background:#f9cd751c}
+.destinations .refill{width:100%;margin-top:4px;font-size:13px}
+.newyear-actions button.primary{background:#ffd98c;color:#1a1640;border-color:#fff0c9}
+.treat-card{position:absolute;top:15%;left:50%;translate:-50%;display:flex;align-items:center;gap:15px;width:max-content;max-width:min(400px,88vw);padding:13px 23px 13px 16px;border-radius:18px;background:#fdf0dc;color:#4a2745;box-shadow:0 8px 28px #10061e80;pointer-events:none;animation:treat-in .5s ease-out both}
+.treat-card>span{font-size:43px;line-height:1.1}
+.treat-card strong{font:600 23px/1.15 var(--serif)}
+.treat-card p{margin:4px 0 0;font-size:14px;line-height:1.45;color:#6a4662}
+@keyframes treat-in{from{opacity:0;transform:translateY(16px) scale(.94)}}
+.reduce-motion .treat-card{animation:none}
+.newyear .cake-shot{visibility:hidden}
+.cake-count{
+  position:absolute;bottom:5%;left:50%;transform:translateX(-50%);pointer-events:none;
+  color:#fff1cf;font:italic 500 clamp(36px,8vh,74px)/1 var(--serif);
+  text-shadow:0 2px 14px #26112c,0 1px 4px #301730
+}
+.newyear .celebration{justify-content:flex-end;padding-bottom:6vh;background:linear-gradient(transparent 50%,#170d2adb)}
+.newyear .celebration h2{font-size:clamp(32px,4vw,68px);text-wrap:balance}
+.newyear:has(.newyear-finale) .topbar{visibility:hidden}
+.newyear-finale{position:absolute;inset:0;pointer-events:none;text-align:center;background:linear-gradient(transparent 53%,#100a23ef)}
+.newyear-finale p{position:absolute;bottom:4%;margin:auto;left:5%;right:5%;max-width:860px;min-height:19%;text-wrap:balance;animation:rise-in 1.9s both;color:var(--pale);font:italic 500 clamp(30px,3.6vw,64px)/1.14 var(--serif);text-shadow:0 2px 7px #180e2a}
+.newyear-finale .line-1{font-size:clamp(20px,2.4vw,38px)}
+.newyear-finale .line-4{color:var(--gold)}
+.sky-wishes span{position:absolute;left:10%;top:45%;font:clamp(21px,2vw,32px) var(--hand);color:#fff7c5;opacity:0;animation:sky-wish 10s ease-in-out}
+.sky-wishes span:nth-child(even){left:auto;right:9%}
+@keyframes sky-wish{0%,100%{opacity:0}30%,72%{opacity:1}to{transform:translateY(-32vh)}}
+@media(max-width:900px),(pointer:coarse){
+  .newyear.is-entered .topbar{padding:16px 4%;gap:4px}
+  .newyear .presence{position:absolute;top:70px;right:4%}
+  .newyear .explore-button{font-size:12px;padding:0 12px;gap:5px}
+  .newyear .communication,.newyear-tools{right:4%;bottom:4%}
+  .newyear-tools{bottom:calc(4% + 52px)}
+  .newyear .communication .icon-button,.newyear-tools .icon-button{width:42px;height:42px}
+  .newyear .movement-hint,.newyear-actions .keycap{display:none}
+  .newyear .chat-compose input,.newyear .invitation-input input{font-size:16px}
+}
+@media(max-width:620px) and (orientation:portrait){
+  .newyear .joystick{bottom:max(3%,env(safe-area-inset-bottom))}
+  .newyear-actions{width:92%;bottom:calc(max(4%,env(safe-area-inset-bottom)) + 114px)}
+  .newyear-actions p{font-size:21px}
+  .newyear .voice-note{bottom:29%;right:5%}
+  .newyear .topbar .icon-button{min-height:38px}
+  .newyear.is-entered .chapter-mark{font-size:20px;gap:4px}
+  .newyear.is-entered .chapter-mark svg{width:26px}
+  .newyear .pair-actions button{padding:11px 10px}
+  .newyear .communication{bottom:max(4%,env(safe-area-inset-bottom))}
+  .newyear-tools{bottom:calc(max(4%,env(safe-area-inset-bottom)) + 52px)}
+  .newyear-finale p{bottom:5%;min-height:22%}
+}
+@media(max-width:360px){.newyear.is-entered .chapter-mark svg{display:none}}
+@media(max-height:520px) and (orientation:landscape){
+  .newyear.is-entered .topbar{padding:9px 3%}
+  .newyear .presence{top:12px;right:34%}
+  .newyear .celebration{padding-bottom:4vh}
+  .newyear-actions{bottom:3%}
+  .newyear-finale .line-1{font-size:18px}
+  .newyear .joystick{left:3%}
+}
+
+.good-night{position:absolute;inset:0;z-index:4;display:grid;place-items:center;padding:12vh 7% 16vh;text-align:center;pointer-events:none}
+.shared-song{position:absolute;z-index:5;top:96px;left:3%;margin:0;width:300px;padding:7px 7px 9px;border-radius:16px;background:#17102ae0;border:1px solid #e4bdea40;box-shadow:0 8px 28px #0006;text-align:center;opacity:0;pointer-events:none;transition:opacity 1s}
+.shared-song.tap{opacity:1;pointer-events:auto}
+.shared-song.failed{opacity:1}
+.shared-song.failed iframe{display:none}
+.shared-song iframe{display:block;width:100%;height:200px;border:0;border-radius:10px;background:#0b0818}
+.shared-song figcaption{margin-top:7px;font-size:12px;color:#f3e3ef}
+@media(max-width:620px) and (orientation:portrait){.shared-song{top:108px;left:50%;translate:-50%;width:250px}.newyear:has(.shared-song.tap) .good-night{padding-top:370px}}
+@media(max-height:520px) and (orientation:landscape){.shared-song{top:52px;width:214px}}
+.good-night::before{content:'';position:absolute;inset:0;background:#050412;opacity:0;transition:opacity 4s ease-in}
+.good-night.is-dark::before{opacity:1}
+.good-night>div{position:relative}
+.night-note{max-width:21em;margin:auto;font:500 clamp(25px,2.7vw,42px)/1.34 var(--serif);color:#fff2dc;text-wrap:balance;text-shadow:0 1px 5px #0b0820,0 0 30px #0b0820;animation:night-in 3s ease-out both;transition:opacity 1.8s,color 1.8s}
+.night-note.is-gone{animation:none;opacity:0}
+.good-night h2{font:italic 500 clamp(36px,4.6vw,70px)/1.1 var(--serif);color:#ffe9c9;animation:night-in 2.4s ease-out both}
+.night-end{margin-top:14px;font-size:16px;color:#cbbfdc;animation:night-in 2.4s 1.2s ease-out both}
+.good-night button{position:absolute;bottom:max(5%,env(safe-area-inset-bottom));left:50%;translate:-50%;display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:11px 19px;border-radius:28px;border:1px solid #e4bdea40;background:#17102a99;color:#fff2e8;font-size:13px;white-space:nowrap;pointer-events:auto;opacity:.62;transition:opacity 1s}
+.good-night button:is(.is-ready,:hover,:focus-visible){opacity:1}
+@keyframes night-in{from{opacity:0;transform:translateY(12px)}}
+.newyear:has(.good-night) .topbar{visibility:hidden}
+.reduce-motion .good-night *{animation:none}

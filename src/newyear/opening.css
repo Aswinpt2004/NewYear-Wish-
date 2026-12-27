@@ -1,0 +1,86 @@
+@font-face{font-family:Great Vibes;src:url(/fonts/great-vibes.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Caveat;src:url(/fonts/caveat.woff2) format("woff2");font-display:swap}
+.newyear{--hand:Caveat,"Segoe Print",cursive;--script:"Great Vibes",var(--serif);--gold:#ffdcaa;--pale:#fff6eb;--muted:#d0c6e1;--line:#e8c6fa35;background:#0a0f2c;color:var(--pale)}
+.chapter-mark{display:flex;align-items:center;gap:11px;font:500 29px/1 var(--serif);letter-spacing:-.015em;text-shadow:0 2px 8px #140f32}
+.chapter-mark svg{width:39px;color:var(--gold);filter:drop-shadow(0 0 7px #ffbd6850)}
+.newyear .icon-button,.newyear .presence{background:#21153691;border:1px solid #ffead852;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);color:var(--pale)}
+.newyear .icon-button:hover,.newyear .icon-button.active{background:#583b6d;color:#ffe2bb}
+.newyear .music-toggle{gap:10px;width:auto;padding:0 18px;font-size:12px;font-weight:500}
+.newyear .top-actions{gap:12px}
+@font-face{font-family:Fraunces;src:url(/fonts/fraunces.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Satisfy;src:url(/fonts/satisfy.woff2) format("woff2");font-display:swap}
+.newyear.is-welcome{--ink:#fff3d6;--berry:#ffd071;--paper:#0a0f2c;--print:Fraunces,Georgia,serif;background:var(--paper);color:var(--ink)}
+.newyear.is-welcome .vignette{display:none}
+.newyear.is-welcome .topbar{padding:clamp(20px,4vh,48px) 4.1vw;flex-wrap:nowrap}
+.newyear.is-welcome .music-toggle{border-radius:40px}
+.cover-mark{display:flex;align-items:center;gap:.45em;font:650 clamp(21px,1.85vw,34px)/1 var(--print);font-variation-settings:"SOFT" 70;letter-spacing:-.045em;color:var(--ink)}
+.cover-mark img{width:1.72em;height:auto}
+.newyear.is-welcome .top-actions .icon-button{background:#151d4acc;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-color:#ffe3a04d;color:#fff0cf;font-weight:600}
+.newyear.is-welcome .top-actions .icon-button:hover{background:#26306b;color:var(--berry)}
+.newyear.is-welcome :is(.top-actions,.newyear-cover) button:focus-visible{outline-color:#fff3d6}
+.newyear-cover{position:absolute;inset:0;overflow:hidden;isolation:isolate;display:grid;place-items:center;padding:90px 20px 12vh;background:radial-gradient(1.5px 1.5px at 20% 30%,#fff,transparent),radial-gradient(1.5px 1.5px at 73% 14%,#fff,transparent),radial-gradient(1px 1px at 46% 21%,#fff,transparent),radial-gradient(1px 1px at 88% 43%,#fff,transparent),radial-gradient(1.5px 1.5px at 8% 52%,#fff,transparent),radial-gradient(1px 1px at 33% 9%,#fff,transparent),linear-gradient(#070b22,#141a4b 58%,#4a3570 88%,#8a5273)}
+.cover-sky{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+.skyline{position:absolute;left:0;bottom:0;width:100%;height:clamp(90px,20vh,220px);z-index:-1}
+.newyear-greeting{width:min(100%,900px);text-align:center;color:var(--ink);--title-size:clamp(34px,min(6.4vw,9dvh),88px)}
+.newyear-greeting h1{font:600 var(--title-size)/1.05 var(--print);letter-spacing:-.035em;text-shadow:0 3px 26px #070b22;animation:rise-in .6s both}
+.newyear-greeting h1 span{display:block}
+.newyear-greeting h1 strong{display:inline-block;font:inherit;font-weight:700;font-size:1.75em;line-height:1;color:transparent;background:linear-gradient(#fff6d5,#ffd071 52%,#e79a35);-webkit-background-clip:text;background-clip:text;text-shadow:none;filter:drop-shadow(0 0 22px #ffb84a70)}
+.newyear-greeting h1 em{display:block;font:400 1.05em/1.3 Satisfy,var(--script);color:#fff3d6;letter-spacing:0}
+.countdown-clock{display:flex;justify-content:center;gap:clamp(8px,1.4vw,18px);margin:clamp(10px,2.2dvh,26px) auto 0;animation:rise-in .6s .08s both}
+.countdown-clock div{width:clamp(66px,8vw,104px);padding:clamp(8px,1.4dvh,14px) 4px;border:1px solid #ffe3a040;border-radius:14px;background:#0d1338b8}
+.countdown-clock strong{display:block;font:600 clamp(25px,3vw,42px)/1.1 var(--print);font-variant-numeric:tabular-nums;color:var(--berry)}
+.countdown-clock span{font-size:12px;color:#d6dbf5}
+.newyear-greeting p{margin:clamp(12px,2.6dvh,28px) auto;font-size:clamp(15px,1.35vw,20px);line-height:1.55;font-weight:500;text-wrap:balance;text-shadow:0 1px 10px #070b22;animation:rise-in .58s .1s both}
+.newyear-greeting .year-arrived{font:600 clamp(20px,2.4vw,32px)/1.3 var(--print);color:var(--berry);margin-bottom:0}
+.enter-world{display:inline-flex;align-items:center;justify-content:center;vertical-align:top;gap:.82em;border-radius:99px;color:#1a1640;background:#ffd071;border:1px solid #ffe6ad;min-height:54px;padding:1.05em 1.62em;font-size:clamp(15px,1.15vw,21px);line-height:1.35;font-weight:650;box-shadow:0 3px #c98526,0 8px 30px #ffb84a40;animation:rise-in .6s .2s backwards;transition:.23s}
+.enter-world:hover{transform:translateY(-2px);background:#ffdf98;box-shadow:0 4px #c98526,0 10px 30px #ffb84a59}
+.enter-world:active{box-shadow:0 1px #c98526}
+.enter-world svg:last-child{transition:transform .2s}
+.enter-world:hover svg:last-child{transform:translate(4px)}
+@keyframes rise-in{0%{opacity:0;transform:translateY(9px)}
+to{opacity:1;transform:translateY(0)}
+}
+.newyear.is-welcome .panel-head h2{font:600 clamp(21px,5.6vw,28px)/1.16 var(--print);letter-spacing:-.04em}
+.newyear.is-welcome .role-option{background:#0d133866;color:var(--ink);border-color:var(--line)}
+.newyear.is-welcome .role-option strong{font:600 17px var(--print)}
+.newyear.is-welcome .role-option small{font-size:12px}
+.newyear.is-welcome .role-option:is(.selected,:hover){background:#ffd0711f;border-color:#ffd071}
+.newyear.is-welcome .selection-dot{position:static;margin-left:auto;border:0;width:24px;height:24px}
+.newyear.is-welcome .selection-dot svg{width:16px;height:16px}
+.newyear.is-welcome .selected .selection-dot,.newyear.is-welcome .panel :is(.primary,.icon-button.large){background:var(--berry);color:#1a1640;border-color:var(--berry)}
+.newyear.is-welcome .panel :is(.primary,.icon-button.large):enabled:hover{background:#ffdf98}
+.newyear.is-welcome .panel form{margin-top:20px}
+.newyear.is-welcome .invitation-input:focus-within{outline:2px solid var(--berry)}
+.newyear.is-welcome .music-panel .record-art{background:repeating-radial-gradient(circle,#fffceb35 0 1px,transparent 1px 7px),#232c6b;color:#ffe3a0}
+.newyear.is-welcome .music-panel h3{font:400 32px Satisfy,cursive;color:var(--berry)}
+.newyear.is-welcome .music-panel input{accent-color:var(--berry)}
+@media(max-width:700px){.newyear-greeting{--title-size:clamp(32px,min(10.6vw,6.4dvh),62px)}
+.newyear-cover{padding:80px 16px 13vh}
+}
+@media(max-height:600px){.newyear-cover{padding:56px 16px 24px}
+.newyear-greeting h1 span,.newyear-greeting h1 strong,.newyear-greeting h1 em{display:inline;font-size:1em}
+.newyear-greeting p{margin:8px auto;font-size:13px}
+.countdown-clock div{padding:4px}
+.enter-world{min-height:40px;padding:9px 18px}
+}
+@media(max-width:700px){.chapter-mark{font-size:24px;gap:7px}
+.chapter-mark svg{width:32px}
+.newyear .music-toggle{font-size:11px;padding:0 13px;gap:7px}
+.newyear .top-actions{gap:7px}
+}
+@media(max-width:540px){.cover-mark{font-size:clamp(16px,5.2vw,22px);white-space:nowrap}
+.newyear.is-welcome .music-toggle{padding:0 10px}
+}
+@media(max-height:600px)and (not (max-aspect-ratio:11/10)){.newyear.is-welcome .topbar{padding:10px 3%}
+.chapter-mark{font-size:22px}
+.chapter-mark svg{width:28px}
+.cover-mark{font-size:18px}
+}
+.dust,.preparing{position:absolute;inset:0;overflow:hidden}
+.preparing{display:flex;align-items:center;justify-content:center;flex-direction:column;background:#0a0f2c;z-index:5;font:400 23px var(--serif);text-align:center;padding:20px}
+.preparing>span{font:italic 500 clamp(96px,19vmin,190px)/1 var(--serif);color:#ffe0ad;text-shadow:0 0 58px #ffb84a80}
+.preparing p{margin-top:34px;animation:appear .8s both}
+@keyframes float-lights{0%,to{transform:translateY(15px);opacity:0}
+50%{transform:translate(6px,-22px);opacity:.95}
+}
+.newyear.reduce-motion *{animation-delay:0s!important;animation-iteration-count:1!important;transition-delay:0s!important}
