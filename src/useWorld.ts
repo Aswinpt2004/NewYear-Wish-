@@ -41,6 +41,8 @@ export function useWorld(newyear = true) {
     try { const response = await fetch('/api/session', { signal: AbortSignal.timeout(8000) }); const result = await readJson<AuthResult>(response); if (result?.ok && result.role) { attach(result.role); return true; } } catch { /* Login form remains available. */ }
     return false;
   }, [attach]);
+  // A signed-in player who reloads lands back in the garden instead of the cover.
+  useEffect(() => { void resume(); }, [resume]);
   const login = useCallback(async (as: Role) => {
     setError(null);
     try {
