@@ -385,7 +385,7 @@ export function NewYearCake({ceremony,serverTime,reducedMotion,fed=[],feeding=nu
     // A bite leaves the slice the moment the feeder's fingers lift it.
     BITES.forEach((_,i)=>{
       const g=bites.current[i];if(!g)return;
-      const who=fed[i],lifting=!!who&&feeding?.from===who&&serverTime.current<feeding.startAt+FEED.pick*1000;
+      const who=fed[i],lifting=!!feeding&&i===fed.length-1&&serverTime.current<feeding.startAt+FEED.pick*1000;
       g.visible=!who||lifting;
     });
   });

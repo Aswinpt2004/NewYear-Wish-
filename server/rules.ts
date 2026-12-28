@@ -346,8 +346,10 @@ export function actPlayer(rules: WorldRules, role: Role, input: unknown): Action
     case 'feed':
       if (state.ceremony.phase !== 'complete') return no('Let’s cut our cake together first.');
       if (!together(state)) return no('Come a little closer to share your cake.');
-      if (state.fed.includes(role)) return no('You have already shared your slice.');
+      if (mode === 'anniversary' && state.fed.includes(role)) return no('You have already shared your slice.');
       state.invitation = null;
+      // A slice is two bites. In the New Year garden a fresh one follows, as often as they like.
+      if (mode === 'newyear' && state.fed.length >= 2) state.fed = [];
       state.fed.push(role);
       posePair(state, 0.9);
       state.interaction = { kind: 'feed', from: role, startAt: now + 300, endAt: now + 5300 };

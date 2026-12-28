@@ -6,6 +6,7 @@ import { BALLOON_COUNT, TREATS } from '../../shared/treats';
 import { NEW_YEAR } from '../../shared/newyear';
 import { DESSERT, DESSERT_REACH, SPOONFULS } from '../../shared/dessert';
 import { readJson } from '../api';
+import { isGuest, words } from './words';
 import { Dialog } from '../components';
 import type { NearProp } from '../world/PhysicsWorld';
 import type { Keepsake } from './Keepsakes';
@@ -50,27 +51,27 @@ const spoonLines = [
   'Bowl empty. Cause: chocolate. No regrets.',
 ];
 const places = [
-  ['reasons', Heart, '12 wishes for '+NEW_YEAR, 'Beyond the letter table'],
-  ['gallery', Images, 'Our '+(NEW_YEAR-1), 'To the left of the entrance'],
-  ['gifts', Gift, 'The gift room', 'To the right of the entrance'],
-  ['letter', Mail, 'A New Year letter from Aswin', 'On the table to the right of the cake'],
+  ['reasons', Heart, '12 wishes for '+NEW_YEAR, 'Beyond the letter table', 'One for every month of your year'],
+  ['gallery', Images, 'Our '+(NEW_YEAR-1), 'To the left of the entrance', 'A few moments worth keeping'],
+  ['gifts', Gift, 'The gift room', 'To the right of the entrance', 'Wrapped up just for you'],
+  ['letter', Mail, 'A New Year letter from Aswin', 'On the table to the right of the cake', 'Written for you. Take all the time you need'],
 ] as const;
 
 export function Explore({role, world, act, open, close}:{role:Role;world:WorldState;act:(a:Action)=>void;open:(s:Keepsake)=>void;close:()=>void}) {
   const found=world.unwrapped??[],popped=world.popped?.length??0;
   return <Dialog title="My New Year Garden" onClose={close} className="destinations">
-    <p className="panel-intro">Walk to each spot or open it here. Lunch is ready on the table to the left of the cake. Death by Chocolate is on its own table, left of the path to the lake. Go there together and feed each other a spoonful. Meet by the cake for a wish, then sit together by the lake for the fireworks. When the day is over, lie down in the flowers under the lanterns, to the left of the bench, and share your earphones.</p>
-    {places.map(([key,Icon,title,hint])=>
+    <p className="panel-intro">{isGuest(role)?'All of this was made for you. Start with whatever makes you smile. There’s a favourite dessert by the path, lunch under the tree and a sky full of fireworks saved for later.':'Walk to each spot or open it here. Lunch is ready on the table to the left of the cake. Death by Chocolate is on its own table, left of the path to the lake. Go there together and feed each other a spoonful. Meet by the cake for a wish, then sit together by the lake for the fireworks. When the day is over, lie down in the flowers under the lanterns, to the left of the bench, and share your earphones.'}</p>
+    {places.map(([key,Icon,title,hint,sweet])=>
       <button key={key} disabled={key==='letter' && role!=='Kunjii'} onClick={()=>open(key)}>
-        <Icon size={22}/><span>{title}<small>{key==='letter' && role!=='Kunjii'?'Sealed for Kunjii':hint}</small></span><ChevronRight size={16}/>
+        <Icon size={22}/><span>{title}<small>{key==='letter' && role!=='Kunjii'?'Sealed for Kunjii':words(role,hint,sweet)}</small></span><ChevronRight size={16}/>
       </button>)}
     <p className="treat-count">Little gifts · {found.length}/{TREATS.length}</p>
-    <p className="panel-intro">Walk up to any gift box and cut its ribbon. Each one hides something small.</p>
+    <p className="panel-intro">{words(role,'Walk up to any gift box and cut its ribbon. Each one hides something small.','Little surprises are hiding all over the garden, and every one is yours.')}</p>
     <ul className="treat-shelf">{TREATS.map(({icon,name},i)=><li key={name} className={found.includes(i)?'found':''} title={found.includes(i)?name:undefined}
       aria-label={found.includes(i)?name:'Still wrapped'}>{found.includes(i)?icon:<Gift size={17} strokeWidth={1.4}/>}</li>)}</ul>
     <p className="treat-count">Death by Chocolate · {world.spoonfuls??0}/{SPOONFULS} spoonfuls shared</p>
     <p className="treat-count">Balloons popped · {popped}/{BALLOON_COUNT}</p>
-    <p className="panel-intro">Tap a balloon to pop it.</p>
+    <p className="panel-intro">{words(role,'Tap a balloon to pop it.','Pop as many as you like. It’s very good for the soul.')}</p>
     {popped>0&&<button className="refill" onClick={()=>{act({type:'balloons'});close()}}><PartyPopper size={17}/> Blow up new balloons</button>}
   </Dialog>;
 }
@@ -106,11 +107,11 @@ export function Together({role,world,act,close}:Shared & {close:()=>void}) {
   const seated = Object.values(world.players).some(p=>['sit','eat','rest'].includes(p.animation));
   const send=(a:Action)=>{close();act(a)};
   return <Dialog title="Share a moment" onClose={close}>
-    <p className="panel-intro">{!bothClose?'Walk closer to each other to share a moment.':seated?'Stand up to dance or hold hands.':'Send a little invitation to '+partner+'.'}</p>
+    <p className="panel-intro">{!bothClose?words(role,'Walk closer to each other to share a moment.','A little wave works from anywhere.'):seated?words(role,'Stand up to dance or hold hands.','Comfy? Stay as long as you like.'):words(role,'Send a little invitation to '+partner+'.','Some moments are nicer with two.')}</p>
     <div className="pair-actions">
       <button onClick={()=>send({type:'wave'})} disabled={['sit','eat','rest'].includes(world.players[role].animation)}>Wave hello</button>
       {(['hug','hold','dance'] as const).map((kind,i)=><button key={kind} disabled={!bothClose||seated} onClick={()=>send({type:'request',kind})}>{['Hug','Hold hands','Dance together'][i]}</button>)}
-      {world.ceremony.phase==='complete'&&!world.fed.includes(role)&&<button disabled={!bothClose||seated} onClick={()=>send({type:'feed'})}>Share cake</button>}
+      {world.ceremony.phase==='complete'&&<button disabled={!bothClose||seated} onClick={()=>send({type:'feed'})}>Share cake</button>}
     </div>
   </Dialog>
 }
@@ -143,16 +144,17 @@ export function NewYearActions({role,world,act,zone,interact,near,play,now,open,
   const waitForWish=phase==='lit' && (now < (ceremony.litAt??0)+1500 || !prompt);
   const atCake=zone==='cake'&&!complete;
   const taking=!!world.photoAt && now>=world.photoAt-1200 && now<world.photoAt+350;
-  const canShare=online&&complete&&!world.fed.includes(role)&&!seated&&!['sit','eat','rest'].includes(players[partner].animation)&&distance(players[role].position,players[partner].position)<=3.5;
+  // Offered anywhere for the first bite, then by the cake whenever they want more.
+  const canShare=online&&complete&&(zone==='cake'||!world.fed.includes(role))&&!seated&&!['sit','eat','rest'].includes(players[partner].animation)&&distance(players[role].position,players[partner].position)<=3.5;
   return <>
     <div className="newyear-actions" aria-live="polite">
       {near&&!seated&&(!interaction||interaction.kind==='hold')&&!(atCake&&phase==='lit')&&<button className="primary" onClick={play}>
-        {near.kind==='gift'?<><Scissors size={17}/> Cut the ribbon</>:<><PartyPopper size={17}/> Pop a balloon</>} <span className="keycap">F</span>
+        {near.kind==='gift'?<><Scissors size={17}/> {words(role,'Cut the ribbon','Open your little gift')}</>:<><PartyPopper size={17}/> Pop a balloon</>} <span className="keycap">F</span>
       </button>}
       {interaction ? <>
         <p>{interaction.kind==='dance'?'The first dance of the year.':interaction.kind==='hug'?'A New Year hug.':interaction.dessert?spoonLines[(world.spoonfuls??1)-1]:interaction.kind==='feed'?'New Year cake tastes better shared.':interaction.from===role?'Lead the way, hand in hand.':partner+' is leading the way.'}</p>
         {(interaction.kind==='hold'||interaction.kind==='dance')&&<button onClick={()=>act({type:'release'})}>{interaction.kind==='hold'?'Let go gently':'End dance'}</button>}
-      </> : invitation?.from===role ? <button onClick={()=>act({type:'release'})}>Waiting for {partner} · Cancel</button>
+      </> : invitation?.from===role ? <button onClick={()=>act({type:'release'})}>{words(role,'Waiting for '+partner,'Your invitation is on its way')} · Cancel</button>
       : dining ? <>
         <p>{plateEmpty?'All finished. Room for a little more?':'Mandi rice, chicken curry and pazham pori (banana fritters).'}</p>
         {plateEmpty&&<button className="primary" onClick={()=>act({type:'eat'})}><Utensils size={17}/> Have some more</button>}
@@ -166,21 +168,21 @@ export function NewYearActions({role,world,act,zone,interact,near,play,now,open,
       : zone==='rest' ? <button className="primary" onClick={interact}><MoonStar size={17}/> Lie down in the grass <span className="keycap">E</span></button>
       : zone==='lunch' ? <button className="primary" onClick={interact}><Utensils size={17}/> Sit down for lunch <span className="keycap">E</span></button>
       : atCake ? <div className="wish-prompt">
-        <p>{!partnerByCake?'Waiting for '+partner+' by the cake':phase==='waiting'?'Twelve candles, one for every month ahead':phase==='lit'?'Make a New Year wish, Kunjii…':ready.includes(role)?'Waiting for '+partner+' to cut together…':ready.includes(partner)?partner+' is ready. Your turn!':'Your wish is safe with the stars.'}</p>
+        <p>{!partnerByCake?words(role,'Waiting for '+partner+' by the cake','Isn’t it pretty? This cake is for you.'):phase==='waiting'?'Twelve candles, one for every month ahead':phase==='lit'?'Make a New Year wish, Kunjii…':ready.includes(role)?words(role,'Waiting for '+partner+' to cut together…','Almost cake time…'):ready.includes(partner)?words(role,partner+' is ready. Your turn!',partner+' is ready whenever you are.'):'Your wish is safe with the stars.'}</p>
         {prompt && <button className="primary" onClick={interact} disabled={!partnerByCake || waitForWish}>
           {phase==='waiting'?<><Flame size={18}/>Light 12 candles</>:phase==='lit'?<><Wind size={18}/>Blow out the candles</>:<><CakeSlice size={18}/>Cut together</>}<span className="keycap">E</span>
         </button>}
-        {muted&&<button onClick={()=>open('music')}>Music off · Sound settings</button>}
+        {muted&&<button onClick={()=>open('music')}>{words(role,'Music off · Sound settings','There’s a song for this moment')}</button>}
       </div> : zone==='dessert' ? (world.spoonfuls??0)>=SPOONFULS ? <button className="primary" onClick={interact}><IceCreamBowl size={17}/> Fill the bowl again <span className="keycap">E</span></button>
         : online&&distance(players[partner].position,DESSERT)<=DESSERT_REACH&&!['sit','eat','rest'].includes(players[partner].animation) ? <button className="primary" onClick={interact}><IceCreamBowl size={17}/> Feed {partner} a spoonful <span className="keycap">E</span></button>
-        : <p>Death by Chocolate, made for sharing. Waiting for {partner}.</p>
+        : <p>{words(role,'Death by Chocolate, made for sharing. Waiting for '+partner+'.','Your favourite, saved for sharing.')}</p>
       : zone==='bench' ? <>
-        {seated&&complete&&online&&players[partner].animation==='sit' ? <button className="primary" onClick={()=>act({type:'surprise'})}><Sparkles size={17}/>{world.surpriseAt?'Replay fireworks':'Watch fireworks together'}</button> : seated?<p>{complete?'Waiting for '+partner+' to sit beside you.':'Cut the cake together to unlock fireworks.'}</p>:null}
+        {seated&&complete&&online&&players[partner].animation==='sit' ? <button className="primary" onClick={()=>act({type:'surprise'})}><Sparkles size={17}/>{world.surpriseAt?'Replay fireworks':'Watch fireworks together'}</button> : seated?<p>{complete?words(role,'Waiting for '+partner+' to sit beside you.','The best seat in the garden is yours.'):words(role,'Cut the cake together to unlock fireworks.','Such a lovely view. It suits you.')}</p>:null}
         <button onClick={interact}><Moon size={16}/>{seated?'Stand up':'Sit by the lake'}</button>
       </>
       : place ? <button onClick={interact}><Heart size={16}/>{place[2]} <span className="keycap">E</span></button>
-      : canShare ? <button onClick={()=>act({type:'feed'})}><CakeSlice size={17}/> Give cake to {partner}</button>
-      : <p>{complete?'Sit together by the lake for fireworks.':online?'Meet by the New Year cake.':'Explore the garden while you wait.'}</p>}
+      : canShare ? <button onClick={()=>act({type:'feed'})}><CakeSlice size={17}/> Give cake to {partner}{zone==='cake'&&<> <span className="keycap">E</span></>}</button>
+      : <p>{isGuest(role)?complete?zone==='cake'?'There’s plenty of cake left for you.':'The lake looks lovely tonight.':online?'Twelve candles are waiting for your wish.':'Take your time. Everything here is yours.':complete&&zone==='cake'?'There’s more cake. Waiting for '+partner+'.':complete?'Sit together by the lake for fireworks.':online?'Meet by the New Year cake.':'Explore the garden while you wait.'}</p>}
     </div>
     <div className="newyear-tools">
       {photo&&<button className="photo-mini" aria-label="View latest photo" onClick={()=>open('snapshot')}><img src={photo} alt=""/></button>}
@@ -195,7 +197,7 @@ export function Snapshot({photo,close}:{photo:string;close:()=>void}) {
   return <Dialog title="A moment to keep" onClose={close} className="snapshot">
     <figure><img src={photo} alt="A photograph from the New Year garden"/><figcaption>Happy New Year {NEW_YEAR} ♡</figcaption></figure>
     <a download={`new-year-${NEW_YEAR}.png`} className="primary" href={photo}><Download size={16}/> Save photo</a>
-    <p className="privacy-note">Only the latest photo stays here until you leave.</p>
+    <p className="privacy-note">Save it if you love it. Only the latest photo stays here until you leave.</p>
   </Dialog>;
 }
 

@@ -47,6 +47,8 @@
 }
 .wish-prompt{display:flex;flex-flow:column;align-items:center;gap:10px}
 .newyear-actions .keycap{margin-left:5px}
+/* Kunjii sees no key hints; the keys still work. */
+.for-guest .newyear-actions .keycap{display:none}
 .newyear .voice-note{bottom:calc(4% + 115px)}
 .pair-actions{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
 .pair-actions button:hover,.destinations .refill:hover,.newyear-actions button:not(.primary):enabled:hover{background:#2a3575}
