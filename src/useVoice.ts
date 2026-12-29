@@ -26,6 +26,7 @@ export function useVoice(socket: Socket | null, role: Role | null, partnerOnline
   const requestVersion = useRef(0);
   const connectionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const disconnectedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rejoinTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const meterTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const meterContext = useRef<AudioContext | null>(null);
   const meters = useRef<AnalyserNode[]>([]);
@@ -41,6 +42,8 @@ export function useVoice(socket: Socket | null, role: Role | null, partnerOnline
     if (connectionTimer.current) clearTimeout(connectionTimer.current);
     if (disconnectedTimer.current) clearTimeout(disconnectedTimer.current);
     if (meterTimer.current) clearInterval(meterTimer.current);
+    if (rejoinTimer.current) clearTimeout(rejoinTimer.current);
+    rejoinTimer.current = null;
     connectionTimer.current = null; disconnectedTimer.current = null; meterTimer.current = null;
     if (peer.current) {
       peer.current.onicecandidate = null; peer.current.ontrack = null;
@@ -151,9 +154,23 @@ export function useVoice(socket: Socket | null, role: Role | null, partnerOnline
         if (peer.current === pc && !ignoreOffer.current) fail('The voice connection was interrupted. You can reconnect with the microphone button.');
       }
     };
-    const disconnected = () => { setInvited(false); if (optedIn.current) { clean(false); setState('off'); setError(null); } };
-    socket.on('signal', receive); socket.on('disconnect', disconnected);
-    return () => { socket.off('signal', receive); socket.off('disconnect', disconnected); clean(); };
+    const hangUp = () => { const wasOn = optedIn.current; clean(false); if (wasOn && mounted.current) { setState('off'); setError(null); } };
+    // Hosts such as Vercel renew the server connection every few minutes. Voices travel directly between
+    // the two devices, so a call carries on through a short reconnect and an invitation keeps waiting.
+    const disconnected = (reason: string) => {
+      const settled = !optedIn.current || peer.current && (peer.current.connectionState === 'connected' || !partnerReady.current);
+      if (reason.startsWith('io ') || !settled) { hangUp(); return; }
+      if (rejoinTimer.current) clearTimeout(rejoinTimer.current);
+      rejoinTimer.current = setTimeout(hangUp, 15000);
+    };
+    // The server sends the chat history once a player is back in the garden and can be heard again.
+    const rejoined = () => {
+      if (rejoinTimer.current) clearTimeout(rejoinTimer.current);
+      rejoinTimer.current = null;
+      if (optedIn.current && peer.current && peer.current.connectionState !== 'connected') socket.emit('signal', { type: 'voice-ready' });
+    };
+    socket.on('signal', receive); socket.on('disconnect', disconnected); socket.on('history', rejoined);
+    return () => { socket.off('signal', receive); socket.off('disconnect', disconnected); socket.off('history', rejoined); clean(); };
   }, [socket, role, clean, fail, offer, watchConnection]);
 
   useEffect(() => {
