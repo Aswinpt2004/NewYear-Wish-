@@ -1,15 +1,15 @@
 // One small surprise for each gift box in the New Year garden, in box order.
 export const TREATS: { icon: string; name: string; line: string }[] = [
   { icon: '🧸', name: 'Teddy', line: 'Listens without arguing.' },
-  { icon: '☕', name: 'Chai', line: 'For serious discussions.' },
-  { icon: '🍫', name: 'Chocolate', line: 'Emergency mood repair.' },
-  { icon: '🌂', name: 'Umbrella', line: 'Kerala doesn’t warn you.' },
-  { icon: '📚', name: 'Lucky book', line: 'Absorbs exam stress (not guaranteed).' },
-  { icon: '⏰', name: 'Alarm clock', line: 'Snooze responsibly.' },
-  { icon: '🎧', name: 'Headphones', line: 'For ignoring the world professionally.' },
-  { icon: '🌻', name: 'Sunflower', line: 'No watering required.' },
-  { icon: '🔋', name: 'Power bank', line: 'For you, not just your phone.' },
-  { icon: '🍪', name: 'Cookie', line: 'Zero calories, being digital.' },
-  { icon: '🎫', name: 'Skip pass', line: 'Skips one boring conversation, even mine.' },
+  { icon: '🦘', name: 'Kangaroo', line: 'Always a jump ahead.' },
+  { icon: '🥥', name: 'Coconut', line: 'Kerala’s answer to everything.' },
+  { icon: '🐼', name: 'Panda', line: 'Eats, sleeps, repeats.' },
+  { icon: '🐈', name: 'Cat', line: 'Busy doing nothing.' },
+  { icon: '🥁', name: 'Chenda', line: 'Best enjoyed from a distance.' },
+  { icon: '🐝', name: 'Bee', line: 'Small, but means business.' },
+  { icon: '🌶️', name: 'Kanthari mulaku', line: 'A little goes a long way.' },
+  { icon: '🍵', name: 'Kashayam', line: 'Tastes terrible. Works anyway.' },
+  { icon: '🗿', name: 'Statue', line: 'A very good listener.' },
+  { icon: '🦜', name: 'Parrot', line: 'Repeats only the good parts.' },
 ];
 export const BALLOON_COUNT = 24;
