@@ -31,5 +31,13 @@ const gentle: [RegExp, string][] = [
   [/music box/, 'A little music box is playing for you.'],
   [/Unknown|not available yet/, 'That one needs a moment. The garden will wait.'],
 ];
+const gentleVoice: [RegExp, string][] = [
+  [/permission/, 'Your microphone is feeling shy. Say yes to it in your browser, and your voice can join in.'],
+  [/HTTPS/, 'Voices can’t reach the garden from this page just yet. Chat is open for you.'],
+  [/No microphone/, 'No microphone is around right now. Chat is open for you.'],
+  [/interrupted|disconnected|ended|paused|Switch/, 'The voices drifted apart for a moment. The little microphone will bring them back.'],
+];
+export const voiceErrorFor = (role: Role | null | undefined, error: string) =>
+  isGuest(role) ? gentleVoice.find(([match]) => match.test(error))?.[1] ?? 'Voice couldn’t get through this time. You can always chat.' : error;
 export const noticeFor = (role: Role | null | undefined, notice: string) =>
   isGuest(role) ? gentle.find(([match]) => match.test(notice))?.[1] ?? notice : notice;

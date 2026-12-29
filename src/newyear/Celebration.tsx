@@ -3,7 +3,7 @@ import { CakeSlice, Camera, ChevronRight, Download, Flame, Gift, Heart, IceCream
 import { CAKE, distance, partnerOf, type Action, type Role, type WorldState } from '../../shared/types';
 import { lunchFinished } from '../../shared/lunch';
 import { BALLOON_COUNT, TREATS } from '../../shared/treats';
-import { NEW_YEAR } from '../../shared/newyear';
+import { NEW_YEAR, type NewYearContent } from '../../shared/newyear';
 import { DESSERT, DESSERT_REACH, SPOONFULS } from '../../shared/dessert';
 import { readJson } from '../api';
 import { isGuest, words } from './words';
@@ -79,7 +79,17 @@ export function Explore({role, world, act, open, close}:{role:Role;world:WorldSt
 // A short card on both screens whenever either player opens a gift box.
 export function TreatReveal({world}:{world:WorldState}) {
   const [shown,setShown]=useState<number|null>(null);
+  const [lines,setLines]=useState<string[]>([]);
   const seen=useRef<{round:number;list:number[]}|null>(null);
+  // Personal lines stay on the server. Without them, each gift keeps its everyday line.
+  useEffect(()=>{
+    let active=true;
+    fetch('/api/newyear',{cache:'no-store'}).then(async response=>{
+      const data=response.ok?await readJson<NewYearContent>(response):null;
+      if(active&&data?.treats)setLines(data.treats);
+    }).catch(()=>{});
+    return ()=>{active=false};
+  },[]);
   useEffect(()=>{
     const list=world.unwrapped??[],before=seen.current;
     seen.current={round:world.createdAt,list};
@@ -97,7 +107,7 @@ export function TreatReveal({world}:{world:WorldState}) {
   },[shown]);
   if(shown===null||!TREATS[shown])return null;
   const {icon,name,line}=TREATS[shown];
-  return <div className="treat-card" role="status" key={shown}><span aria-hidden="true">{icon}</span><div><strong>{name}</strong><p>{line}</p></div></div>;
+  return <div className="treat-card" role="status" key={shown}><span aria-hidden="true">{icon}</span><div><strong>{name}</strong><p>{lines[shown]||line}</p></div></div>;
 }
 
 interface Shared { role: Role; world: WorldState; act:(a:Action)=>void }

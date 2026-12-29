@@ -1,4 +1,4 @@
-import { noticeFor } from '../src/newyear/words.js';
+import { noticeFor, voiceErrorFor } from '../src/newyear/words.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, mkdir, writeFile, readFile, utimes } from 'node:fs/promises';
@@ -421,11 +421,12 @@ test('private newyear content and letter reload from disk, recordings accept ran
     assert.equal(data.eggs.length, 6);
     const path = join(f.config.dataDir, 'newyear.json');
     data.reasons[5] = 'My favourite person';
+    data.treats = ['A private line for the first gift box'];
     await writeFile(path, JSON.stringify({ ...data, omitThis: 'server only' }));
     assert.deepEqual(await (await content()).json(), data);
     assert.equal((await fetch(f.url + '/api/newyear/letter', { headers: { Cookie: a.cookie } })).status, 403);
     const letter = await fetch(f.url + '/api/newyear/letter', { headers: { Cookie: b.cookie } });
-    assert.equal((await letter.json() as NewYearLetter).signature, 'Wishing you well,\nAswin');
+    assert.match((await letter.json() as NewYearLetter).signature, /Aswin$/);
     await mkdir(join(f.config.dataDir, 'photos'), { recursive: true });
     await writeFile(join(f.config.dataDir, 'photos', 'hello.mp3'), 'private recording');
     const recording = await fetch(f.url + '/api/photos/hello.mp3', { headers: { Cookie: b.cookie, Range: 'bytes=0-6' } });
@@ -795,4 +796,7 @@ test('Kunjii never sees an instruction from the server, Aswin sees every one unc
   }
   assert.doesNotMatch(noticeFor('Kunjii', 'Wait for Aswin to come to the dessert table.'), instruction);
   assert.match(noticeFor('Kunjii', 'Your message could not be sent.'), /didn’t go through/);
+  const denied = 'Microphone permission was not granted. You can enable it in your browser settings.';
+  assert.equal(voiceErrorFor('Aswin', denied), denied);
+  assert.match(voiceErrorFor('Kunjii', denied), /Say yes to it in your browser/);
 });

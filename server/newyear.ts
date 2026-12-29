@@ -64,6 +64,7 @@ export async function newyearContent(directory: string): Promise<NewYearContent>
       recording: media(gifts.recording), secret: text(gifts.secret),
     },
     eggs: content.eggs.map(egg => ({ title: text(egg.title), text: text(egg.text) })),
+    ...(content.treats ? { treats: content.treats.map(text) } : {}),
   };
 }
 

@@ -9,7 +9,7 @@ import { useVoice } from './useVoice';
 import { useWorld } from './useWorld';
 import { ChapterMark, CoverMark, Fullscreen, Opening, Preparing } from './newyear/Opening';
 import type { NearProp } from './world/PhysicsWorld';
-import { isGuest, noticeFor } from './newyear/words';
+import { isGuest, noticeFor, voiceErrorFor } from './newyear/words';
 import { NewYearActions, cakeAction, Explore, Finale, Snapshot, Together, TreatReveal, useNewYearSong, type NewYearPanel, type Zone } from './newyear/Celebration';
 import { GoodNight, useNight } from './newyear/GoodNight';
 import { SharedSong } from './newyear/SharedSong';
@@ -295,8 +295,9 @@ export default function App() {
         {controlsEnabled && !busy && <Joystick key={world?.createdAt} input={input}/>}
         <div className="communication"><button className={`icon-button ${voice.state === 'on' ? 'active' : ''}`} onClick={() => void voice.toggle()} disabled={!partnerOnline} aria-label={voice.state === 'off' || voice.state === 'error' ? 'Enable voice chat' : 'Turn off microphone'}>{voice.state === 'on' || voice.state === 'connecting' ? <Mic size={19}/> : <MicOff size={19}/>}</button><button className="icon-button chat-button" onClick={() => setPanel('chat')} aria-label="Open our conversation"><MessageCircle size={20}/>{hasUnread && <span className="unread-dot"/>}</button></div>
       </>}
-      {voice.state === 'connecting' && <div className="voice-note">{guest ? 'Bringing your voices together…' : 'Waiting for both microphones…'}</div>}
-      {voice.error && <div className="voice-note" role="status">{guest ? 'Voice is having a little rest. You can always chat.' : voice.error}</div>}
+      {voice.state === 'connecting' && <div className="voice-note">{guest ? 'Bringing your voices together…' : `Waiting for ${partner} to join. Voice starts when both microphones are on.`}</div>}
+      {partnerOnline && voice.invited && voice.state === 'off' && <div className="voice-note" role="status">{guest ? 'Aswin would love to hear your voice. The little microphone is yours whenever you like.' : `${partner} turned on voice. Tap the microphone to talk.`}</div>}
+      {voice.error && <div className="voice-note" role="status">{newyear ? voiceErrorFor(role, voice.error) : voice.error}</div>}
     </>}
     {room.notice && <div className="toast" role="status">{newyear ? noticeFor(role, room.notice) : room.notice}<button onClick={() => room.setNotice('')} aria-label="Dismiss"><X size={15}/></button></div>}
 

@@ -22,6 +22,8 @@ export interface NewYearContent {
     secret: string;
   };
   eggs: { title: string; text: string }[];
+  /** Optional personal lines for the little gift boxes, in box order. */
+  treats?: string[];
 }
 
 export interface NewYearLetter {

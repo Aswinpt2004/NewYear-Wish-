@@ -9,10 +9,11 @@ type Signal = { type?: 'voice-ready' | 'voice-off'; description?: RTCSessionDesc
 
 /** Voice is independently opt-in on both devices; incoming offers never open the microphone. */
 export function useVoice(socket: Socket | null, role: Role | null, partnerOnline: boolean): {
-  state: VoiceState; error: string | null; toggle: () => Promise<void>;
+  state: VoiceState; error: string | null; invited: boolean; toggle: () => Promise<void>;
 } {
   const [state, setState] = useState<VoiceState>('off');
   const [error, setError] = useState<string | null>(null);
+  const [invited, setInvited] = useState(false);
   const localStream = useRef<MediaStream | null>(null);
   const peer = useRef<RTCPeerConnection | null>(null);
   const remoteAudio = useRef<HTMLAudioElement | null>(null);
@@ -36,6 +37,7 @@ export function useVoice(socket: Socket | null, role: Role | null, partnerOnline
     if (notifyPartner && optedIn.current) socket?.emit('signal', { type: 'voice-off' });
     optedIn.current = false;
     partnerReady.current = false;
+    setInvited(false);
     if (connectionTimer.current) clearTimeout(connectionTimer.current);
     if (disconnectedTimer.current) clearTimeout(disconnectedTimer.current);
     if (meterTimer.current) clearInterval(meterTimer.current);
@@ -57,6 +59,15 @@ export function useVoice(socket: Socket | null, role: Role | null, partnerOnline
     clean();
     if (mounted.current) { setError(message); setState('error'); }
   }, [clean]);
+
+  /** The clock starts only once both people are ready, so nobody is cut off while waiting for the other. */
+  const watchConnection = useCallback(() => {
+    const pc = peer.current;
+    if (!pc || !partnerReady.current || connectionTimer.current || pc.connectionState === 'connected') return;
+    connectionTimer.current = setTimeout(() => {
+      if (peer.current === pc && pc.connectionState !== 'connected') fail('Voice could not connect on this network. A TURN relay may be needed; text chat remains available.');
+    }, 45000);
+  }, [fail]);
 
   const addMeter = useCallback((stream: MediaStream) => {
     const ctx = meterContext.current;
@@ -98,6 +109,7 @@ export function useVoice(socket: Socket | null, role: Role | null, partnerOnline
       if (!message || typeof message !== 'object') return;
       if (message.type === 'voice-off') {
         const wasOn = optedIn.current;
+        setInvited(false);
         clean(false);
         if (wasOn && mounted.current) { setState('off'); setError(null); }
         return;
@@ -105,8 +117,10 @@ export function useVoice(socket: Socket | null, role: Role | null, partnerOnline
       if (message.type === 'voice-ready') {
         const wasReady = partnerReady.current;
         partnerReady.current = true;
+        setInvited(true);
         if (optedIn.current && peer.current) {
           if (!wasReady) socket.emit('signal', { type: 'voice-ready' });
+          watchConnection();
           await offer();
         }
         return;
@@ -137,13 +151,15 @@ export function useVoice(socket: Socket | null, role: Role | null, partnerOnline
         if (peer.current === pc && !ignoreOffer.current) fail('The voice connection was interrupted. You can reconnect with the microphone button.');
       }
     };
-    const disconnected = () => { if (optedIn.current) { clean(false); setState('off'); setError(null); } };
+    const disconnected = () => { setInvited(false); if (optedIn.current) { clean(false); setState('off'); setError(null); } };
     socket.on('signal', receive); socket.on('disconnect', disconnected);
     return () => { socket.off('signal', receive); socket.off('disconnect', disconnected); clean(); };
-  }, [socket, role, clean, fail, offer]);
+  }, [socket, role, clean, fail, offer, watchConnection]);
 
   useEffect(() => {
-    if (!partnerOnline && optedIn.current) { clean(); setState('off'); setError(null); }
+    if (partnerOnline) return;
+    setInvited(false);
+    if (optedIn.current) { clean(); setState('off'); setError(null); }
   }, [partnerOnline, clean]);
 
   useEffect(() => {
@@ -203,13 +219,8 @@ export function useVoice(socket: Socket | null, role: Role | null, partnerOnline
         }
       };
       socket.emit('signal', { type: 'voice-ready' });
+      watchConnection();
       await offer();
-      if (peer.current !== pc) return;
-      connectionTimer.current = setTimeout(() => {
-        if (pc.connectionState !== 'connected') fail(partnerReady.current
-          ? 'Voice could not connect on this network. A TURN relay may be needed; text chat remains available.'
-          : 'Your partner also needs to turn on their microphone. Try again when you are both ready.');
-      }, 45000);
     } catch (cause) {
       if (version !== requestVersion.current || !mounted.current) return;
       const name = cause instanceof DOMException ? cause.name : '';
@@ -218,7 +229,7 @@ export function useVoice(socket: Socket | null, role: Role | null, partnerOnline
         : name === 'NotFoundError' ? 'No microphone was found on this device.'
         : 'The microphone could not start. Check that it is available, then try again.');
     }
-  }, [socket, role, partnerOnline, clean, fail, addMeter, offer]);
+  }, [socket, role, partnerOnline, clean, fail, addMeter, offer, watchConnection]);
 
-  return { state, error, toggle };
+  return { state, error, invited, toggle };
 }
