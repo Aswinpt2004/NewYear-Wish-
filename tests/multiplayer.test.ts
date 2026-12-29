@@ -411,6 +411,19 @@ test('both routes share identities but isolate player state, voice signals and c
 test('private newyear content and letter reload from disk, recordings accept range requests', async () => {
   const f = await fixture();
   try {
+    // The personal templates are not committed; this test runs on made-up content.
+    const frame = { caption: 'A made-up memory', text: 'Only for the test suite.', photo: 'test-photo.jpg' };
+    const sampleContent = {
+      music: 'test-song.mp3',
+      reasons: Array.from({ length: 12 }, (_, index) => `Made-up reason ${index + 1}`),
+      gallery: [frame],
+      eggs: Array.from({ length: 6 }, (_, index) => ({ title: `Note ${index + 1}`, text: `Made-up garden note ${index + 1}` })),
+      gifts: { lockFinal: true, memories: [frame], message: 'A made-up gift message.', recording: 'test-recording.mp3', secret: 'A made-up secret.' },
+    };
+    await writeFile(join(f.config.dataDir, 'newyear.json'), JSON.stringify(sampleContent));
+    await writeFile(join(f.config.dataDir, 'newyear-letter.json'), JSON.stringify({
+      salutation: 'Dear Test,', paragraphs: ['This is made-up test text.'], signature: 'Wishing you well,\nAswin', ready: true,
+    }));
     const a = await f.login('Aswin'), b = await f.login('Kunjii');
     for (const api of ['newyear', 'newyear/letter', 'ice']) {
       assert.equal((await fetch(f.url + '/api/' + api)).status, 401);
@@ -519,6 +532,16 @@ test('missing private files load from the Supabase bucket only for signed-in pla
 test('remote and proxied clients choose a character without a code', async () => {
   const f = await fixture();
   try {
+    // The personal templates are not committed; this test runs on made-up content.
+    const frame = { caption: 'A made-up memory', text: 'Only for the test suite.', photo: 'test-photo.jpg' };
+    const sampleContent = {
+      music: '',
+      reasons: Array.from({ length: 12 }, (_, index) => `Made-up reason ${index + 1}`),
+      gallery: [frame],
+      eggs: Array.from({ length: 6 }, (_, index) => ({ title: `Note ${index + 1}`, text: `Made-up garden note ${index + 1}` })),
+      gifts: { lockFinal: true, memories: [frame], message: 'A made-up gift message.', recording: '', secret: 'A made-up secret.' },
+    };
+    await writeFile(join(f.config.dataDir, 'newyear.json'), JSON.stringify(sampleContent));
     f.config.publicUrl = 'https://garden.example';
     const a = await f.login('Aswin'), b = await f.login('Kunjii');
     assert.equal(a.response.status, 200);
@@ -786,8 +809,9 @@ test('cake can be fed again and again in the New Year garden, a fresh slice ever
 });
 
 test('Kunjii never sees an instruction from the server, Aswin sees every one unchanged', async () => {
-  const source = await readFile(new URL('../server/world.ts', import.meta.url), 'utf8');
-  const notices = [...source.matchAll(/no\('([^']+)'\)/g)].map(match => match[1]);
+  // The garden rules moved out of world.ts, so every module that answers a player is checked.
+  const sources = await Promise.all(['../server/world.ts', '../server/rules.ts'].map(file => readFile(new URL(file, import.meta.url), 'utf8')));
+  const notices = sources.flatMap(source => [...source.matchAll(/no\('([^']+)'\)/g)].map(match => match[1]));
   assert.ok(notices.length > 40);
   const instruction = /\b(come|walk|stand up|sit on|get up|finish|let go|light the|lie down|wait for|make a wish|please|reconnect before|stay inside|unknown|invalid)\b/i;
   for (const notice of notices) {

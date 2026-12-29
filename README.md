@@ -4,7 +4,7 @@ A two-player 3D New Year garden: a live countdown to midnight, a twelve-candle c
 
 [New Year garden](http://localhost:3000/) · [Original anniversary garden](http://localhost:3000/anniversary)
 
-Aswin and Kunjii join from two devices or two independent browser profiles. Each controls a real player. Both should open the same route. Progress and chat save separately in `newyear.sqlite` and `anniversary.sqlite`. Session registration uses the latter for both modes.
+Aswin and Kunjii join from two devices or two independent browser profiles. Each controls a real player. Both should open the same route. Locally, progress and chat save separately in `newyear.sqlite` and `anniversary.sqlite`, and session registration uses the latter for both modes. When `REDIS_URL` is set (as it is on Vercel with the Upstash for Redis integration), the world, chat, session logins, presence and loose props are shared in Redis instead, so any number of server instances stay in sync.
 
 ## Run locally
 
@@ -73,19 +73,35 @@ The optional voice feature uses STUN when enabled. Restrictive networks may need
 
 ### Vercel
 
-`vercel.json` enables the Express framework preset and Fluid compute, so the whole Node server runs as one Vercel Function that also accepts Socket.IO WebSocket upgrades. The Vite build writes the site to `public/`, which Vercel serves from its CDN. Set these variables for the environments you deploy:
+`vercel.json` enables the Express framework preset and Fluid compute, so the whole Node server runs as one Vercel Function that also accepts Socket.IO WebSocket upgrades. The Vite build writes the site to `public/`, which Vercel serves from its CDN.
+
+Connect **Upstash for Redis** from the Vercel Marketplace. The integration adds `REDIS_URL` (and its `KV_*` aliases) to the project, and the server switches to the shared mode automatically. Store the world, chat, sessions and presence as Redis keys under a prefix chosen per Vercel environment, so Preview and Production never share a garden. Set `REDIS_KEY_PREFIX` to choose another prefix. Do not use the Upstash REST variables (`KV_REST_API_*`) in client code; the server uses the TLS `REDIS_URL` connection and its Lua scripts.
+
+Set these variables in **Vercel → Project → Settings → Environment Variables** for the environments you deploy, and never prefix them with `NEXT_PUBLIC_` or `VITE_`:
 
 ```dotenv
 SESSION_SECRET=<new long random secret, at least 32 characters>
-SUPABASE_URL=https://<project>.supabase.co
-SUPABASE_SECRET_KEY=<secret key from Project Settings, API Keys>
+PUBLIC_URL=https://<your-production-domain>   # Production only, no path
+COOKIE_SECURE=true                            # Production and Preview
+SUPABASE_URL=https://<project>.supabase.co    # optional, private photos only
+SUPABASE_SECRET_KEY=<secret key from Project Settings, API Keys>   # optional
 ```
+
+`PUBLIC_URL` is checked against the browser's Origin for logins, sockets and socket messages; leave it unset in Preview so each preview uses its own address. `COOKIE_SECURE=true` requires HTTPS, which Vercel provides. Changing `SESSION_SECRET` signs everyone out.
 
 The New Year files and photos are excluded from the repository, so the server reads them from a private Supabase Storage bucket. Put the same two Supabase values in your local `.env` and run `npm run upload`. It creates a private `garden` bucket and uploads the JSON files and the media they refer to. Run it again after editing, then redeploy, because running instances keep the copies they have already downloaded. Set `SUPABASE_BUCKET` in both places to use another bucket name. Files are still served only through the authenticated routes, and files already in the data directory take priority.
 
-Without Supabase, `NEWYEAR_CONTENT_JSON` and `NEWYEAR_LETTER_JSON` can hold the complete contents of the two New Year files, but not photos. They are ignored when Supabase is configured.
+Without Supabase, `NEWYEAR_CONTENT_JSON` and `NEWYEAR_LETTER_JSON` can hold the complete contents of the two New Year files, but not photos. `GOODNIGHT_JSON` is optional. They are ignored when Supabase is configured.
 
-Serverless instances keep the world, chat and sessions in `/tmp`, so state lasts only as long as the instance and two players may be routed to different instances. WebSocket connections also close when a function reaches its maximum duration (300 s on Hobby) and Socket.IO reconnects. For an always-consistent garden, run the Dockerfile on a host with a durable volume.
+#### How the shared garden behaves on Vercel
+
+- Every change (actions, invitations, chat, props, presence) goes through short atomic Redis scripts. Two players on different function instances act on the same serialized state, so simultaneous actions cannot overwrite each other or happen twice.
+- Server instances share events over Redis pub/sub. Movement is batched per connection so a walking player uses roughly 12 Redis commands per second instead of 18.
+- Vercel closes a WebSocket when its function reaches the maximum duration (300 s on Hobby; up to 800 s on Pro). Socket.IO reconnects automatically, the server sends the current world and chat again, and an online player is kept present for a short 10-second grace so the partner never sees a brief reconnect as leaving. The "Reconnecting" notice only appears if the reconnect takes more than a couple of seconds.
+- A player whose connection really ends becomes offline once that grace lapses, on whichever instance their partner is connected to.
+- Upstash's free plan includes 500K commands and 10 GB of bandwidth each month, which is ample for two people; check the Upstash console for current usage. Vercel's Hobby plan includes Fluid compute usage, but remember that an open WebSocket keeps one function instance provisioned while it is connected.
+
+Without `REDIS_URL`, the same server runs in the original single-instance SQLite mode. That mode is used for local development and the integration tests, and by the Dockerfile. It is not reliable on Vercel because each instance gets its own `/tmp`.
 
 ## New Year graphics
 
@@ -96,6 +112,8 @@ In Settings, **Low** uses contact shadows and simpler planting. **Medium** adds 
 ## Verification
 
 Run `npm test` for the Socket.IO, state, access and privacy integration suite, and `npm run build` for type checking and production output. Browser testing uses Chrome and a touch viewport with two independent sessions. Actual devices need WebGL 2. Try low detail for slower graphics.
+
+When `REDIS_URL` is available (for example in `.env.development.local` or your shell), `tests/cluster.test.ts` also starts two server instances against a throwaway key prefix and checks cross-instance movement, chat, voice signals, props, invitations, simultaneous actions, presence grace and logout. It removes its own keys afterwards. Without `REDIS_URL` those tests are skipped and everything else still runs on SQLite.
 
 For the optional two-browser rehearsal, install Playwright and Google Chrome. Run `node --import tsx tests/browser.mjs --built` after a production build. You can point PLAYWRIGHT_MODULE at an existing Playwright module URL. The script uses fake microphones and an independent database, tests keyboard and touch input, then stages positions for the shared interactions. It stores screenshots under a new private `.data/qa-newyear-*` folder.
 

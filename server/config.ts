@@ -13,10 +13,19 @@ export interface ServerConfig {
   serverless?: boolean;
   cloud?: CloudConfig;
   turn?: { urls: string[]; username: string; credential: string };
+  /** Upstash Redis URL for the shared garden. Without it, the server keeps SQLite locally. */
+  redisUrl?: string;
+  redisKeyPrefix?: string;
 }
 
 export function loadConfig(): ServerConfig {
-  if (existsSync(resolve('.env'))) process.loadEnvFile(resolve('.env'));
+  const dev = process.argv.includes('--dev');
+  // tsx does not load dotenv files, so dev reads the platform-provided
+  // .env.development.local first and falls back to the local setup .env.
+  for (const file of dev ? ['.env.development.local', '.env'] : ['.env']) {
+    const path = resolve(file);
+    if (existsSync(path)) process.loadEnvFile(path);
+  }
   const sessionSecret = process.env.SESSION_SECRET ?? '';
   if (sessionSecret.length < 32) {
     throw new Error('Sessions are not configured. Run npm run setup, then start again.');
@@ -34,8 +43,11 @@ export function loadConfig(): ServerConfig {
     port, host: process.env.HOST ?? '0.0.0.0', dataDir, sessionSecret,
     publicUrl,
     secureCookies: process.env.COOKIE_SECURE === 'true' || publicUrl?.startsWith('https://') === true || serverless,
-    dev: process.argv.includes('--dev'),
+    dev,
     serverless,
+    // Upstash supplies REDIS_URL (with KV_URL as its older alias) through the Marketplace integration.
+    redisUrl: process.env.REDIS_URL || process.env.KV_URL || undefined,
+    redisKeyPrefix: process.env.REDIS_KEY_PREFIX || undefined,
     cloud: loadCloud(),
     turn: turnUrls.length && process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL
       ? { urls: turnUrls, username: process.env.TURN_USERNAME, credential: process.env.TURN_CREDENTIAL }

@@ -7,8 +7,8 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import type { Socket } from 'socket.io';
 import { Server } from 'socket.io';
-import type { Role, ActionResult, ChatMessage, GardenMode, PropPose } from '../shared/types.js';
-import { parsePropPoses, partnerOf } from '../shared/types.js';
+import type { Role, ActionResult, ChatMessage, GardenMode, PropPose, WorldState } from '../shared/types.js';
+import { ROLES, parsePropPoses, partnerOf } from '../shared/types.js';
 import { createSession, encodeSession, isRole, readSession, sessionCookie } from './auth.js';
 import { newyearContent, newyearLetter, goodnightNote, seedNewYear } from './newyear.js';
 import { fetchMissing } from './cloud.js';
@@ -16,12 +16,62 @@ import type { Session } from './auth.js';
 import type { ServerConfig } from './config.js';
 import { WorldStore } from './store.js';
 import { GardenWorld } from './world.js';
+import {
+  GardenCluster, MODES, PRESENCE_REFRESH_MS, PRESENCE_SWEEP_MS, TICK_INTERVAL_MS, defaultRedisPrefix,
+  type ClusterEvent,
+} from './cluster.js';
+import { worldDue } from './rules.js';
 import { privateFilePatterns, privateFileRequest } from './private-files.js';
 
 interface ActivePlayer { socket: Socket; session: Session; mode: GardenMode; }
+interface ClusterPlayer extends ActivePlayer { conn: string; presence: string; }
 interface Counter { count: number; until: number; }
 type Ack = ((result: ActionResult) => void) | undefined;
 const answer = (ack: unknown, result: ActionResult) => { if (typeof ack === 'function') (ack as NonNullable<Ack>)(result); };
+const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
+const MOVE_BATCH_MS = 80;
+const LOGIN_WINDOW_MS = 10 * 60 * 1000;
+
+// Socket messages arrive at 18 Hz while walking. Batching movement into one
+// shared save keeps Redis command use modest without changing the walk feel.
+function createLimiter() {
+  const limits = new Map<string, Counter>();
+  return (kind: string, max: number, milliseconds = 1000): boolean => {
+    const now = Date.now();
+    const previous = limits.get(kind);
+    const limit = previous && previous.until > now ? previous : { count: 0, until: now + milliseconds };
+    limit.count++; limits.set(kind, limit);
+    return limit.count <= max;
+  };
+}
+
+function cleanChat(input: unknown): { text: string } | { error: string } {
+  if (typeof input !== 'string' || input.length > 600 || !input.trim()) return { error: 'Write a message of 1–600 characters.' };
+  const text = input.trim().replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+  if (!text) return { error: 'Please write a message.' };
+  return { text };
+}
+
+function cleanSignal(input: unknown): Record<string, unknown> | null {
+  if (!input || typeof input !== 'object') return null;
+  const value = input as Record<string, unknown>;
+  if (JSON.stringify(value).length > 12000) return null;
+  if (value.type === 'voice-ready' || value.type === 'voice-off') return { type: value.type };
+  if (value.description && typeof value.description === 'object') {
+    const desc = value.description as Record<string, unknown>;
+    if (['offer', 'answer', 'rollback'].includes(String(desc.type)) && (desc.sdp === undefined || typeof desc.sdp === 'string')) {
+      return { description: { type: desc.type, sdp: desc.sdp } };
+    }
+    return null;
+  }
+  if (value.candidate && typeof value.candidate === 'object') {
+    const candidate = value.candidate as Record<string, unknown>;
+    if (typeof candidate.candidate === 'string' && (candidate.sdpMid === null || candidate.sdpMid === undefined || typeof candidate.sdpMid === 'string') && (candidate.sdpMLineIndex === null || candidate.sdpMLineIndex === undefined || Number.isInteger(candidate.sdpMLineIndex))) {
+      return { candidate: { candidate: candidate.candidate, sdpMid: candidate.sdpMid, sdpMLineIndex: candidate.sdpMLineIndex, usernameFragment: candidate.usernameFragment } };
+    }
+  }
+  return null;
+}
 
 export async function listenForGarden(http: HttpServer, config: ServerConfig): Promise<number> {
   http.listen(config.port, config.host);
@@ -39,15 +89,24 @@ export async function createAnniversaryServer(config: ServerConfig, http = creat
     next();
   });
   http.on('request', app);
-  const store = new WorldStore(config.dataDir);
+  // With a shared database, everything a second instance needs lives in Redis.
+  const cluster = config.redisUrl ? await GardenCluster.open(config.redisUrl, config.redisKeyPrefix ?? defaultRedisPrefix()) : null;
+  if (config.serverless && !cluster) console.warn('REDIS_URL is not configured. World state, chat and sessions will only last as long as this serverless instance.');
+  const store = cluster ? null : new WorldStore(config.dataDir);
   // With a bucket, missing files come from there. Sample or inline copies would hide them.
   if (!config.cloud) seedNewYear(config.dataDir);
-  const world = new GardenWorld(store);
-  const newyearStore = new WorldStore(config.dataDir, 'newyear');
-  const newyearWorld = new GardenWorld(newyearStore, 'newyear');
-  const gardens = { anniversary: { world, store }, newyear: { world: newyearWorld, store: newyearStore } };
+  const world = cluster ? null : new GardenWorld(store!);
+  const newyearStore = cluster ? null : new WorldStore(config.dataDir, 'newyear');
+  const newyearWorld = cluster ? null : new GardenWorld(newyearStore!, 'newyear');
+  // Loose props (gifts, balloons) are simulated in each browser; the last
+  // player to touch one shares its pose. Locally this is kept in memory only.
+  const propPoses: Record<GardenMode, Map<number, PropPose>> = { newyear: new Map(), anniversary: new Map() };
   const active = new Map<Role, ActivePlayer>();
   const loginLimits = new Map<string, Counter>();
+  const local = cluster ? null : {
+    store: store!, world: world!, newyearStore: newyearStore!, newyearWorld: newyearWorld!, active,
+    gardens: { anniversary: { world: world!, store: store! }, newyear: { world: newyearWorld!, store: newyearStore! } } as Record<GardenMode, { world: GardenWorld; store: WorldStore }>,
+  };
   const allowedOrigin = (request: IncomingMessage): boolean => {
     const origin = request.headers.origin;
     if (!origin) return true;
@@ -80,69 +139,102 @@ export async function createAnniversaryServer(config: ServerConfig, http = creat
     }
     next();
   });
-  const verifiedSession = (request: IncomingMessage): Session | null => {
+
+  const verifyLocalSession = (request: IncomingMessage): Session | null => {
     const session = readSession(request.headers, config.sessionSecret);
     if (!session) return null;
-    // Serverless instances keep their database in /tmp, so a signed session from
-    // another (or a recycled) instance is trusted on its signature alone.
-    if (!config.serverless && !store.sessionActive(session)) return null;
+    // Serverless instances without Redis keep their database in /tmp, so a signed
+    // session from another (or a recycled) instance is trusted on its signature alone.
+    if (!config.serverless && !local!.store.sessionActive(session)) return null;
     return session;
   };
-  app.get('/api/health', (_request, response) => response.json({ ok: true }));
-  app.get('/api/session', (request, response) => {
-    const session = verifiedSession(request);
+  const verifyClusterSession = async (request: IncomingMessage): Promise<Session | null> => {
+    const session = readSession(request.headers, config.sessionSecret);
+    if (!session) return null;
+    if (!(await cluster!.sessionActive(session))) return null;
+    return session;
+  };
+  app.get('/api/health', (_request, response) => response.json({ ok: true, storage: cluster ? 'redis' : 'local' }));
+  app.get('/api/session', async (request, response) => {
+    const session = cluster ? await verifyClusterSession(request) : verifyLocalSession(request);
     response.json({ ok: !!session, role: session?.role });
   });
-  app.post('/api/login', (request, response) => {
+  app.post('/api/login', async (request, response) => {
     const key = request.socket.remoteAddress ?? 'unknown';
     const now = Date.now();
-    for (const [ip, limit] of loginLimits) if (limit.until < now) loginLimits.delete(ip);
-    const limit = loginLimits.get(key) ?? { count: 0, until: now + 10 * 60 * 1000 };
-    if (limit.count >= 12) { response.status(429).json({ ok: false, error: 'Too many attempts. Try again in a few minutes.' }); return; }
+    let failedAttempt = () => {};
+    if (cluster) {
+      if ((await cluster.redis.hitLimit('login:' + key, LOGIN_WINDOW_MS)) > 12) {
+        response.status(429).json({ ok: false, error: 'Too many attempts. Try again in a few minutes.' }); return;
+      }
+    } else {
+      for (const [ip, limit] of loginLimits) if (limit.until < now) loginLimits.delete(ip);
+      const limit = loginLimits.get(key) ?? { count: 0, until: now + LOGIN_WINDOW_MS };
+      if (limit.count >= 12) { response.status(429).json({ ok: false, error: 'Too many attempts. Try again in a few minutes.' }); return; }
+      loginLimits.set(key, limit);
+      failedAttempt = () => { limit.count++; loginLimits.set(key, limit); };
+    }
     const { role } = request.body ?? {};
     if (!isRole(role)) {
-      limit.count++; loginLimits.set(key, limit);
+      failedAttempt();
       response.status(400).json({ ok: false, error: 'Choose Aswin or Kunjii to enter the garden.' }); return;
     }
-    const previous = verifiedSession(request);
-    loginLimits.delete(key);
-    const occupied = active.get(role);
-    if (occupied && occupied.session.sid !== previous?.sid) {
+    const previous = cluster ? await verifyClusterSession(request) : verifyLocalSession(request);
+    if (cluster) await cluster.redis.clearLimit('login:' + key); else loginLimits.delete(key);
+    const occupiedSid = cluster ? (await cluster.readPresence(role))?.sid : local!.active.get(role)?.session.sid;
+    if (occupiedSid && occupiedSid !== previous?.sid) {
       response.status(409).json({ ok: false, error: `${role} is already here on another device. Choose the other character.` }); return;
     }
     const session = createSession(role, previous);
     if (previous && previous.role !== role) {
-      store.revokeSession(previous.sid);
-      const old = active.get(previous.role);
-      if (old?.session.sid === previous.sid) old.socket.disconnect(true);
+      if (cluster) {
+        await cluster.revokeSession(previous.sid);
+        await cluster.releasePresence(previous.role, previous.sid);
+        await cluster.kick(previous.role, previous.sid);
+        disconnectLocalPlayer(previous.role, previous.sid);
+      } else {
+        local!.store.revokeSession(previous.sid);
+        const old = local!.active.get(previous.role);
+        if (old?.session.sid === previous.sid) old.socket.disconnect(true);
+      }
     }
-    store.registerSession(session);
+    if (cluster) await cluster.registerSession(session); else local!.store.registerSession(session);
     response.setHeader('Set-Cookie', sessionCookie(encodeSession(session, config.sessionSecret), config.secureCookies));
     response.json({ ok: true, role });
   });
-  app.post('/api/logout', (request, response) => {
-    const session = verifiedSession(request);
+  app.post('/api/logout', async (request, response) => {
+    const session = cluster ? await verifyClusterSession(request) : verifyLocalSession(request);
     if (session) {
-      store.revokeSession(session.sid);
-      const current = active.get(session.role);
-      if (current?.session.sid === session.sid) current.socket.disconnect(true);
+      if (cluster) {
+        await cluster.revokeSession(session.sid);
+        await cluster.releasePresence(session.role, session.sid);
+        await cluster.kick(session.role, session.sid);
+        disconnectLocalPlayer(session.role, session.sid);
+      } else {
+        local!.store.revokeSession(session.sid);
+        const current = local!.active.get(session.role);
+        if (current?.session.sid === session.sid) current.socket.disconnect(true);
+      }
     }
     response.setHeader('Set-Cookie', sessionCookie('', config.secureCookies, true));
     response.json({ ok: true });
   });
-  app.get('/api/ice', (request, response) => {
-    if (!verifiedSession(request)) { response.status(401).json({ ok: false, error: 'Choose your character first.' }); return; }
+  app.get('/api/ice', async (request, response) => {
+    const session = cluster ? await verifyClusterSession(request) : verifyLocalSession(request);
+    if (!session) { response.status(401).json({ ok: false, error: 'Choose your character first.' }); return; }
     const stun = { urls: 'stun:stun.l.google.com:19302' };
     response.json({ iceServers: config.turn ? [stun, config.turn] : [stun] });
   });
   app.get('/api/newyear', async (request, response) => {
-    if (!verifiedSession(request)) { response.status(401).json({ ok: false, error: 'Choose your character first.' }); return; }
+    const session = cluster ? await verifyClusterSession(request) : verifyLocalSession(request);
+    if (!session) { response.status(401).json({ ok: false, error: 'Choose your character first.' }); return; }
     await fetchMissing(config.cloud, config.dataDir, 'newyear.json');
     try { response.json(await newyearContent(config.dataDir)); }
     catch { response.status(422).json({ ok: false, error: 'Please check newyear.json for 12 wishes, six garden notes and the gift and photo settings.' }); }
   });
   app.get('/api/newyear/goodnight', async (request, response) => {
-    if (!verifiedSession(request)) { response.status(401).json({ ok: false, error: 'Choose your character first.' }); return; }
+    const session = cluster ? await verifyClusterSession(request) : verifyLocalSession(request);
+    if (!session) { response.status(401).json({ ok: false, error: 'Choose your character first.' }); return; }
     await fetchMissing(config.cloud, config.dataDir, 'goodnight.json');
     try {
       const night = await goodnightNote(config.dataDir);
@@ -154,7 +246,7 @@ export async function createAnniversaryServer(config: ServerConfig, http = creat
     catch { response.status(422).json({ ok: false, error: 'Please check goodnight.json for a list of notes and the song file name.' }); }
   });
   app.get(['/api/letter', '/api/newyear/letter'], async (request, response) => {
-    const session = verifiedSession(request);
+    const session = cluster ? await verifyClusterSession(request) : verifyLocalSession(request);
     if (!session) { response.status(401).json({ ok: false, error: 'Choose your character first.' }); return; }
     if (session.role !== 'Kunjii') { response.status(403).json({ ok: false, error: 'This letter is for Kunjii.' }); return; }
     if (request.path.toLowerCase().startsWith('/api/newyear/')) {
@@ -179,7 +271,8 @@ export async function createAnniversaryServer(config: ServerConfig, http = creat
     }
   });
   app.use('/api/photos', async (request, response, next) => {
-    if (!verifiedSession(request)) { response.status(401).json({ ok: false, error: 'Choose your character to see this memory.' }); return; }
+    const session = cluster ? await verifyClusterSession(request) : verifyLocalSession(request);
+    if (!session) { response.status(401).json({ ok: false, error: 'Choose your character to see this memory.' }); return; }
     response.setHeader('Content-Security-Policy', "default-src 'none'; media-src 'self'; img-src 'self'; sandbox");
     let name = '';
     try { name = decodeURIComponent(request.path.slice(1)); } catch { /* The static handler rejects it. */ }
@@ -187,26 +280,60 @@ export async function createAnniversaryServer(config: ServerConfig, http = creat
     if (name && !/^[.]|[\\/:?\x00-\x1f]/.test(name)) await fetchMissing(config.cloud, config.dataDir, 'photos/' + name);
     next();
   }, express.static(resolve(config.dataDir, 'photos'), { cacheControl: false, dotfiles: 'deny', index: false, fallthrough: false, redirect: false }));
-  // Loose props (gifts, balloons) are simulated in each browser; the last
-  // player to touch one shares its pose. Kept in memory only.
-  const propPoses: Record<GardenMode, Map<number, PropPose>> = { newyear: new Map(), anniversary: new Map() };
-  const broadcast = (mode: GardenMode) => io.to(mode).emit('world', gardens[mode].world.snapshot());
+
+  const localPlayers = new Map<Role, ClusterPlayer>();
+  const disconnectLocalPlayer = (role: Role, sid?: string, except?: string) => {
+    const player = localPlayers.get(role);
+    if (!player) return;
+    if (sid && player.session.sid !== sid) return;
+    if (except && player.conn === except) return;
+    player.socket.disconnect(true);
+  };
+  const broadcastLocal = (mode: GardenMode) => io.to(mode).emit('world', local!.gardens[mode].world.snapshot());
+  const handleClusterEvent = (event: ClusterEvent) => {
+    if (event.type === 'world') { io.to(event.mode).emit('world', event.state); return; }
+    if (event.type === 'chat') { io.to(event.mode).emit('chat', event.message); return; }
+    if (event.type === 'props') { io.to(event.mode).emit('props', event.poses); return; }
+    if (event.type === 'signal') {
+      const target = localPlayers.get(event.to);
+      if (target && target.mode === event.mode) target.socket.emit('signal', event.signal);
+      return;
+    }
+    if (event.type === 'kick') disconnectLocalPlayer(event.role, event.sid, event.except);
+  };
+  if (cluster) {
+    for (const mode of MODES) cluster.worlds[mode].onUpdate = snapshot => { io.to(mode).emit('world', snapshot); };
+    cluster.subscribe(handleClusterEvent);
+    // After a dropped Redis subscription, catch up from the shared world.
+    cluster.onResync(async () => {
+      for (const mode of MODES) {
+        if (!io.sockets.adapter.rooms.has(mode)) continue;
+        await cluster.worlds[mode].refresh(true);
+        io.to(mode).emit('world', cluster.worlds[mode].snapshot());
+      }
+    });
+  }
+
   io.use((socket, next) => {
-    try {
-      const session = verifiedSession(socket.request);
-      if (!session) { next(new Error('Choose your character to enter the garden.')); return; }
-      const current = active.get(session.role);
-      if (current && current.session.sid !== session.sid) { next(new Error(`${session.role} is already here on another device.`)); return; }
-      socket.data.session = session;
-      next();
-    } catch { next(new Error('The garden is temporarily unavailable. Please try again.')); }
+    const attempt = async (): Promise<void> => {
+      try {
+        const session = cluster ? await verifyClusterSession(socket.request) : verifyLocalSession(socket.request);
+        if (!session) { next(new Error('Choose your character to enter the garden.')); return; }
+        const occupiedSid = cluster ? (await cluster.readPresence(session.role))?.sid : local!.active.get(session.role)?.session.sid;
+        if (occupiedSid && occupiedSid !== session.sid) { next(new Error(`${session.role} is already here on another device.`)); return; }
+        socket.data.session = session;
+        next();
+      } catch { next(new Error('The garden is temporarily unavailable. Please try again.')); }
+    };
+    void attempt();
   });
-  io.on('connection', socket => {
+
+  const connectLocalSocket = (socket: Socket) => {
     const session = socket.data.session as Session;
     const mode: GardenMode = socket.handshake.auth?.mode === 'newyear' ? 'newyear' : 'anniversary';
-    const { world, store } = gardens[mode];
+    const { world, store } = local!.gardens[mode];
     const role = session.role;
-    const current = active.get(role);
+    const current = local!.active.get(role);
     if (current && current.session.sid !== session.sid) { socket.emit('notice', `${role} is already here.`); socket.disconnect(true); return; }
     let history: ChatMessage[];
     try {
@@ -219,34 +346,27 @@ export async function createAnniversaryServer(config: ServerConfig, http = creat
     // Switching modes must take the player out of the previous garden.
     // Reconnecting to the same garden should preserve an ongoing interaction.
     if (current && current.mode !== mode) current.socket.disconnect(true);
-    active.set(role, { socket, session, mode });
+    local!.active.set(role, { socket, session, mode });
     socket.join(mode);
     // Replace only the same signed-in session. A stale socket must never mark its replacement offline.
     if (current && current.mode === mode && current.socket.id !== socket.id) current.socket.disconnect(true);
     socket.emit('history', history);
     if (propPoses[mode].size) socket.emit('props', [...propPoses[mode].values()]);
-    broadcast(mode);
+    broadcastLocal(mode);
     const partner = () => {
-      const peer = active.get(partnerOf(role));
+      const peer = local!.active.get(partnerOf(role));
       return peer?.mode === mode ? peer.socket : undefined;
     };
-    const limits = new Map<string, Counter>();
-    const withinLimit = (kind: string, max: number, milliseconds = 1000): boolean => {
-      const now = Date.now();
-      const previous = limits.get(kind);
-      const limit = previous && previous.until > now ? previous : { count: 0, until: now + milliseconds };
-      limit.count++; limits.set(kind, limit);
-      return limit.count <= max;
-    };
-    const isCurrent = () => active.get(role)?.socket.id === socket.id && session.exp > Date.now();
+    const withinLimit = createLimiter();
+    const isCurrent = () => local!.active.get(role)?.socket.id === socket.id && session.exp > Date.now();
     const safely = (operation: () => ActionResult, ack?: unknown, immediate = false) => {
       if (!isCurrent()) { answer(ack, { ok: false, error: 'Please reconnect.' }); return; }
       try {
         const result = operation();
         answer(ack, result);
-        if (result.ok && immediate) broadcast(mode);
+        if (result.ok && immediate) broadcastLocal(mode);
       } catch (error) {
-        console.error('Garden operation could not be saved.', error instanceof Error ? error.message : 'Unknown storage error');
+        console.error('Garden operation could not be saved.', errorMessage(error));
         socket.emit('notice', 'Your garden could not be saved just now. Please reconnect before continuing.');
         answer(ack, { ok: false, error: 'Saving is temporarily unavailable. Please reconnect.' });
       }
@@ -262,27 +382,16 @@ export async function createAnniversaryServer(config: ServerConfig, http = creat
     socket.on('chat', (input: unknown, ack?: unknown) => {
       if (!isCurrent()) return;
       if (!withinLimit('chat', 6, 10000)) { answer(ack, { ok: false, error: 'Please wait a moment before sending another message.' }); return; }
-      if (typeof input !== 'string' || input.length > 600 || !input.trim()) { answer(ack, { ok: false, error: 'Write a message of 1–600 characters.' }); return; }
-      const text = input.trim().replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
-      if (!text) { answer(ack, { ok: false, error: 'Please write a message.' }); return; }
+      const cleaned = cleanChat(input);
+      if ('error' in cleaned) { answer(ack, { ok: false, error: cleaned.error }); return; }
       try {
-        const message: ChatMessage = { id: randomUUID(), from: role, text, at: Date.now() };
+        const message: ChatMessage = { id: randomUUID(), from: role, text: cleaned.text, at: Date.now() };
         store.addChat(message); io.to(mode).emit('chat', message); answer(ack, { ok: true });
       } catch { answer(ack, { ok: false, error: 'Your message could not be saved. Please try again.' }); }
     });
     socket.on('signal', (input: unknown) => {
-      if (!isCurrent() || !withinLimit('signal', 60) || !input || typeof input !== 'object') return;
-      const value = input as Record<string, unknown>;
-      if (JSON.stringify(value).length > 12000) return;
-      let signal: Record<string, unknown> | null = null;
-      if (value.type === 'voice-ready' || value.type === 'voice-off') signal = { type: value.type };
-      else if (value.description && typeof value.description === 'object') {
-        const desc = value.description as Record<string, unknown>;
-        if (['offer', 'answer', 'rollback'].includes(String(desc.type)) && (desc.sdp === undefined || typeof desc.sdp === 'string')) signal = { description: { type: desc.type, sdp: desc.sdp } };
-      } else if (value.candidate && typeof value.candidate === 'object') {
-        const candidate = value.candidate as Record<string, unknown>;
-        if (typeof candidate.candidate === 'string' && (candidate.sdpMid === null || candidate.sdpMid === undefined || typeof candidate.sdpMid === 'string') && (candidate.sdpMLineIndex === null || candidate.sdpMLineIndex === undefined || Number.isInteger(candidate.sdpMLineIndex))) signal = { candidate: { candidate: candidate.candidate, sdpMid: candidate.sdpMid, sdpMLineIndex: candidate.sdpMLineIndex, usernameFragment: candidate.usernameFragment } };
-      }
+      if (!isCurrent() || !withinLimit('signal', 60)) return;
+      const signal = cleanSignal(input);
       if (signal) partner()?.emit('signal', signal);
     });
     socket.on('props', (input: unknown) => {
@@ -293,24 +402,214 @@ export async function createAnniversaryServer(config: ServerConfig, http = creat
       partner()?.emit('props', poses);
     });
     socket.on('disconnect', () => {
-      if (active.get(role)?.socket.id !== socket.id) return;
-      active.delete(role);
+      if (local!.active.get(role)?.socket.id !== socket.id) return;
+      local!.active.delete(role);
       try { world.disconnect(role); }
       catch { io.to(mode).emit('notice', 'Your garden could not be saved just now. Please wait before continuing.'); }
       partner()?.emit('signal', { type: 'voice-off' });
-      broadcast(mode);
+      broadcastLocal(mode);
     });
-  });
-  const timer = setInterval(() => {
+  };
+
+  const connectClusterSocket = async (socket: Socket) => {
+    if (!cluster) return;
+    const session = socket.data.session as Session;
+    const mode: GardenMode = socket.handshake.auth?.mode === 'newyear' ? 'newyear' : 'anniversary';
+    const role = session.role;
+    const conn = `${cluster.instanceId}:${socket.id}`;
+    const presence = cluster.presenceValue(session.sid, mode, conn);
+    const world = cluster.worlds[mode];
     try {
-      for (const current of active.values()) if (current.session.exp < Date.now()) current.socket.disconnect(true);
-      for (const mode of ['anniversary', 'newyear'] as const) {
-        gardens[mode].world.tick();
-        if (io.sockets.adapter.rooms.has(mode)) broadcast(mode);
+      const claim = await cluster.claimPresence(role, session.sid, mode, conn);
+      if (!claim.ok) { socket.emit('notice', `${role} is already here.`); socket.disconnect(true); return; }
+    } catch (error) {
+      console.error('Garden presence could not be claimed:', errorMessage(error));
+      socket.emit('notice', 'Your saved garden is temporarily unavailable. Please reconnect in a moment.');
+      socket.disconnect(true); return;
+    }
+    const previous = localPlayers.get(role);
+    localPlayers.set(role, { socket, session, mode, conn, presence });
+    try {
+      socket.join(mode);
+      // A reconnect for the same signed-in session replaces the older socket, here or elsewhere.
+      if (previous && previous.conn !== conn) previous.socket.disconnect(true);
+      await cluster.kick(role, session.sid, conn);
+      await world.connect(role);
+      const [history, poses] = await Promise.all([cluster.history(mode), cluster.props(mode)]);
+      socket.emit('history', history);
+      if (poses.length) socket.emit('props', poses);
+      socket.emit('world', world.snapshot());
+    } catch (error) {
+      console.error('Garden connection could not be restored:', errorMessage(error));
+      if (localPlayers.get(role)?.conn === conn) localPlayers.delete(role);
+      await cluster.releasePresenceValue(role, presence).catch(() => {});
+      socket.emit('notice', 'Your saved garden is temporarily unavailable. Please reconnect in a moment.');
+      socket.disconnect(true); return;
+    }
+    const withinLimit = createLimiter();
+    const isCurrent = () => localPlayers.get(role)?.conn === conn && session.exp > Date.now();
+    let pendingMove: unknown = null;
+    let moveTimer: NodeJS.Timeout | null = null;
+    const flushMove = async (): Promise<void> => {
+      if (moveTimer) { clearTimeout(moveTimer); moveTimer = null; }
+      const input = pendingMove;
+      pendingMove = null;
+      if (input === null || !isCurrent()) return;
+      try { await world.move(role, input); }
+      catch (error) { console.error('Garden movement could not be saved:', errorMessage(error)); }
+    };
+    const queueMove = (input: unknown) => {
+      pendingMove = input;
+      const stopping = !!input && typeof input === 'object' && (input as { animation?: unknown }).animation === 'idle';
+      if (stopping) { void flushMove(); return; }
+      if (!moveTimer) moveTimer = setTimeout(() => { moveTimer = null; void flushMove(); }, MOVE_BATCH_MS);
+    };
+    const safely = async (operation: () => Promise<ActionResult>, ack?: unknown) => {
+      if (!isCurrent()) { answer(ack, { ok: false, error: 'Please reconnect.' }); return; }
+      try { answer(ack, await operation()); }
+      catch (error) {
+        console.error('Garden operation could not be saved.', errorMessage(error));
+        socket.emit('notice', 'Your garden could not be saved just now. Please reconnect before continuing.');
+        answer(ack, { ok: false, error: 'Saving is temporarily unavailable. Please reconnect.' });
       }
-    } catch (error) { console.error('Garden autosave failed.', error instanceof Error ? error.message : 'Unknown storage error'); }
-  }, 50);
-  timer.unref();
+    };
+    socket.on('move', (input: unknown, ack?: unknown) => {
+      if (!withinLimit('move', 45)) return;
+      // Test and script callers ask for a result; live browsers stream positions without one.
+      if (typeof ack === 'function') { void safely(async () => { await flushMove(); return world.move(role, input); }, ack); return; }
+      queueMove(input);
+    });
+    socket.on('action', (input: unknown, ack?: unknown) => {
+      if (!withinLimit('action', 12)) { answer(ack, { ok: false, error: 'Take a little moment before trying again.' }); return; }
+      void safely(async () => { await flushMove(); return world.action(role, input); }, ack);
+    });
+    socket.on('chat', (input: unknown, ack?: unknown) => {
+      if (!isCurrent()) return;
+      if (!withinLimit('chat', 6, 10000)) { answer(ack, { ok: false, error: 'Please wait a moment before sending another message.' }); return; }
+      const cleaned = cleanChat(input);
+      if ('error' in cleaned) { answer(ack, { ok: false, error: cleaned.error }); return; }
+      const message: ChatMessage = { id: randomUUID(), from: role, text: cleaned.text, at: Date.now() };
+      void cluster.addChat(mode, message).then(() => {
+        io.to(mode).emit('chat', message);
+        answer(ack, { ok: true });
+      }).catch(() => { answer(ack, { ok: false, error: 'Your message could not be saved. Please try again.' }); });
+    });
+    socket.on('signal', (input: unknown) => {
+      if (!isCurrent() || !withinLimit('signal', 60)) return;
+      const signal = cleanSignal(input);
+      if (!signal) return;
+      const target = localPlayers.get(partnerOf(role));
+      if (target && target.mode === mode) { target.socket.emit('signal', signal); return; }
+      void cluster.publishSignal(mode, partnerOf(role), signal).catch(() => {});
+    });
+    socket.on('props', (input: unknown) => {
+      if (!isCurrent() || !withinLimit('props', 30)) return;
+      const poses = parsePropPoses(input);
+      if (!poses?.length) return;
+      const target = localPlayers.get(partnerOf(role));
+      if (target && target.mode === mode) target.socket.emit('props', poses);
+      void cluster.shareProps(mode, poses).catch(error => console.error('Garden props could not be shared:', errorMessage(error)));
+    });
+    socket.on('disconnect', () => {
+      if (moveTimer) { clearTimeout(moveTimer); moveTimer = null; }
+      pendingMove = null;
+      if (localPlayers.get(role)?.conn === conn) localPlayers.delete(role);
+      // Presence expires by itself after a short grace, so a brief reconnect keeps the garden whole.
+    });
+  };
+
+  io.on('connection', socket => {
+    if (cluster) { void connectClusterSocket(socket); return; }
+    connectLocalSocket(socket);
+  });
+
+  const timers: NodeJS.Timeout[] = [];
+  if (cluster) {
+    let heartbeating = false;
+    const heartbeatLoop = async () => {
+      try {
+        for (const [role, player] of [...localPlayers]) {
+          if (player.session.exp <= Date.now()) {
+            await cluster.revokeSession(player.session.sid).catch(() => {});
+            await cluster.releasePresence(role, player.session.sid).catch(() => {});
+            player.socket.disconnect(true);
+            continue;
+          }
+          try {
+            const kept = await cluster.refreshPresence(role, player.presence);
+            if (kept) {
+              // Heal a player whose online flag was cleared while they were briefly away from Redis.
+              const world = cluster.worlds[player.mode];
+              if (!world.state.players[role].online) await world.connect(role);
+              continue;
+            }
+            const claim = await cluster.claimPresence(role, player.session.sid, player.mode, player.conn);
+            if (!claim.ok) {
+              player.socket.emit('notice', `${role} is already here on another device.`);
+              player.socket.disconnect(true);
+            }
+          } catch (error) { console.error('Garden presence could not be refreshed:', errorMessage(error)); }
+        }
+      } finally { heartbeating = false; }
+    };
+    const heartbeat = setInterval(() => {
+      if (heartbeating) return;
+      heartbeating = true;
+      void heartbeatLoop();
+    }, PRESENCE_REFRESH_MS);
+    let sweeping = false;
+    const sweepLoop = async () => {
+      for (const mode of MODES) {
+        if (![...localPlayers.values()].some(player => player.mode === mode)) continue;
+        const world = cluster.worlds[mode];
+        for (const role of ROLES) {
+          if (!world.state.players[role].online) continue;
+          const held = await cluster.readPresence(role);
+          if (held?.mode === mode) continue;
+          const changed = await world.disconnect(role);
+          if (!changed) continue;
+          const signal = { type: 'voice-off' };
+          const partner = localPlayers.get(partnerOf(role));
+          if (partner && partner.mode === mode) partner.socket.emit('signal', signal);
+          else await cluster.publishSignal(mode, partnerOf(role), signal).catch(() => {});
+        }
+      }
+    };
+    const sweep = setInterval(() => {
+      if (sweeping) return;
+      sweeping = true;
+      void sweepLoop().catch(error => console.error('Garden presence sweep failed:', errorMessage(error))).finally(() => { sweeping = false; });
+    }, PRESENCE_SWEEP_MS);
+    const ticking = new Set<GardenMode>();
+    const tickLoop = async () => {
+      const now = Date.now();
+      for (const mode of MODES) {
+        if (ticking.has(mode)) continue;
+        if (![...localPlayers.values()].some(player => player.mode === mode)) continue;
+        const world = cluster.worlds[mode];
+        if (!worldDue(world.state, now)) continue;
+        ticking.add(mode);
+        try { await world.tick(now); }
+        catch (error) { console.error('Garden timer failed:', errorMessage(error)); }
+        finally { ticking.delete(mode); }
+      }
+    };
+    const ticker = setInterval(() => { void tickLoop(); }, TICK_INTERVAL_MS);
+    timers.push(heartbeat, sweep, ticker);
+  } else {
+    const timer = setInterval(() => {
+      try {
+        for (const current of local!.active.values()) if (current.session.exp < Date.now()) current.socket.disconnect(true);
+        for (const mode of MODES) {
+          local!.gardens[mode].world.tick();
+          if (io.sockets.adapter.rooms.has(mode)) broadcastLocal(mode);
+        }
+      } catch (error) { console.error('Garden autosave failed.', errorMessage(error)); }
+    }, 50);
+    timers.push(timer);
+  }
+  for (const timer of timers) timer.unref();
+
   app.use('/api', (_request, response) => response.status(404).json({ ok: false, error: 'Not found.' }));
   let vite: import('vite').ViteDevServer | undefined;
   if (config.dev) {
@@ -326,6 +625,8 @@ export async function createAnniversaryServer(config: ServerConfig, http = creat
         fs: { strict: true, allow: [resolve('.')], deny: privateFilePatterns(config.dataDir) },
       },
       appType: 'spa',
+      // A canceled dependency pre-bundle can keep vite.close() waiting forever.
+      optimizeDeps: testing ? { noDiscovery: true, include: [] } : undefined,
     });
     app.use(vite.middlewares);
   } else {
@@ -360,16 +661,25 @@ export async function createAnniversaryServer(config: ServerConfig, http = creat
   });
   let closed = false;
   return {
-    app, http, io, world, store, newyearWorld, newyearStore,
+    app, http, io,
+    // The single-instance world and store stay available for local callers and tests.
+    // In shared mode, use the cluster worlds behind the same routes and sockets.
+    world: (cluster ? cluster.worlds.anniversary : local!.world) as unknown as GardenWorld,
+    store: (cluster ? null : local!.store) as unknown as WorldStore,
+    newyearWorld: (cluster ? cluster.worlds.newyear : local!.newyearWorld) as unknown as GardenWorld,
+    newyearStore: (cluster ? null : local!.newyearStore) as unknown as WorldStore,
     listen: () => listenForGarden(http, config),
     async close(): Promise<void> {
       if (closed) return;
       closed = true;
-      clearInterval(timer);
+      for (const timer of timers) clearInterval(timer);
       await new Promise<void>(resolveClose => io.close(() => resolveClose()));
       await vite?.close();
-      world.flush(); store.close();
-      newyearWorld.flush(); newyearStore.close();
+      if (cluster) await cluster.close();
+      else {
+        local!.world.flush(); local!.store.close();
+        local!.newyearWorld.flush(); local!.newyearStore.close();
+      }
     },
   };
 }
