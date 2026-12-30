@@ -35,6 +35,7 @@ const gentleVoice: [RegExp, string][] = [
   [/permission/, 'Your microphone is feeling shy. Say yes to it in your browser, and your voice can join in.'],
   [/HTTPS/, 'Voices can’t reach the garden from this page just yet. Chat is open for you.'],
   [/No microphone/, 'No microphone is around right now. Chat is open for you.'],
+  [/busy or asleep|could not start/, 'Your microphone is having a little nap. Give it a moment and try once more, or chat here.'],
   [/interrupted|disconnected|ended|paused|Switch/, 'The voices drifted apart for a moment. The little microphone will bring them back.'],
 ];
 export const voiceErrorFor = (role: Role | null | undefined, error: string) =>

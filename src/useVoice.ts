@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Socket } from 'socket.io-client';
 import type { Role } from '../shared/types';
-import { readJson, unavailableMessage } from './api';
+import { readJson } from './api';
 import { audioManager } from './audio';
+import { microphoneError, openMicrophone } from './microphone';
 
 type VoiceState = 'off' | 'connecting' | 'on' | 'error';
+const publicIce: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];
 type Signal = { type?: 'voice-ready' | 'voice-off'; description?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
 
 /** Voice is independently opt-in on both devices; incoming offers never open the microphone. */
@@ -75,9 +77,12 @@ export function useVoice(socket: Socket | null, role: Role | null, partnerOnline
   const addMeter = useCallback((stream: MediaStream) => {
     const ctx = meterContext.current;
     if (!ctx) return;
-    const analyser = ctx.createAnalyser(); analyser.fftSize = 512;
-    ctx.createMediaStreamSource(stream).connect(analyser);
-    meters.current.push(analyser);
+    // The meter only softens the music while someone speaks. Voice works without it.
+    try {
+      const analyser = ctx.createAnalyser(); analyser.fftSize = 512;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      meters.current.push(analyser);
+    } catch { return; }
     if (!meterTimer.current) {
       const samples = new Uint8Array(512);
       meterTimer.current = setInterval(() => {
@@ -198,16 +203,26 @@ export function useVoice(socket: Socket | null, role: Role | null, partnerOnline
     // Unlock playback during the explicit click, before the microphone permission prompt.
     try {
       meterContext.current = new AudioContext();
-      await meterContext.current.resume();
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      void meterContext.current.resume().catch(() => {});
+    } catch { meterContext.current = null; }
+    let stream: MediaStream;
+    try {
+      stream = await openMicrophone(navigator.mediaDevices, () => version === requestVersion.current && mounted.current);
+    } catch (cause) {
+      if (version !== requestVersion.current || !mounted.current) return;
+      console.warn('Microphone:', cause);
+      fail(microphoneError(cause));
+      return;
+    }
+    try {
       if (version !== requestVersion.current || !mounted.current || !optedIn.current) { stream.getTracks().forEach(track => track.stop()); return; }
       localStream.current = stream;
       stream.getTracks().forEach(track => { track.onended = () => fail('Microphone access ended. Enable voice again when you are ready.'); });
       addMeter(stream);
-      const response = await fetch('/api/ice', { signal: AbortSignal.timeout(8000) });
-      const settings = await readJson<{ iceServers?: RTCIceServer[] }>(response);
-      if (!response.ok || !settings?.iceServers) throw new Error(unavailableMessage(response, 'Unable to get relay settings'));
-      const { iceServers } = settings;
+      // Without the relay settings, a direct connection is still worth trying.
+      const iceServers = await fetch('/api/ice', { signal: AbortSignal.timeout(8000) })
+        .then(async response => response.ok ? (await readJson<{ iceServers?: RTCIceServer[] }>(response))?.iceServers : null)
+        .catch(() => null) ?? publicIce;
       if (version !== requestVersion.current || !mounted.current || !optedIn.current) return;
       const pc = new RTCPeerConnection({ iceServers });
       peer.current = pc;
@@ -240,11 +255,8 @@ export function useVoice(socket: Socket | null, role: Role | null, partnerOnline
       await offer();
     } catch (cause) {
       if (version !== requestVersion.current || !mounted.current) return;
-      const name = cause instanceof DOMException ? cause.name : '';
-      fail(name === 'NotAllowedError'
-        ? 'Microphone permission was not granted. You can enable it in your browser settings.'
-        : name === 'NotFoundError' ? 'No microphone was found on this device.'
-        : 'The microphone could not start. Check that it is available, then try again.');
+      console.warn('Voice:', cause);
+      fail('Voice could not connect. Your microphone is fine; please try again.');
     }
   }, [socket, role, partnerOnline, clean, fail, addMeter, offer, watchConnection]);
 
