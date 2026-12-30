@@ -7,9 +7,9 @@ export const TREATS: { icon: string; name: string; line: string }[] = [
   { icon: '🐈', name: 'Cat', line: 'Busy doing nothing.' },
   { icon: '🥁', name: 'Chenda', line: 'Best enjoyed from a distance.' },
   { icon: '🐝', name: 'Bee', line: 'Small, but means business.' },
-  { icon: '🌶️', name: 'Kanthari mulaku', line: 'A little goes a long way.' },
+  { icon: '🐧', name: 'Penguin', line: 'Cold feet, warm heart.' },
   { icon: '🍵', name: 'Kashayam', line: 'Tastes terrible. Works anyway.' },
-  { icon: '🗿', name: 'Statue', line: 'A very good listener.' },
+  { icon: '🦥', name: 'Sloth', line: 'Getting there. Slowly.' },
   { icon: '🦜', name: 'Parrot', line: 'Repeats only the good parts.' },
 ];
 export const BALLOON_COUNT = 24;
